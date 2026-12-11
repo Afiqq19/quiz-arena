@@ -73,19 +73,30 @@ class RoomController extends Controller
     public function monitor(Room $room)
     {
         if ($room->user_id !== auth()->id()) abort(403);
+        $this->finishRoomIfExpired($room);
         $room->load('participants.user');
         
         $quizzes = \App\Models\Quiz::all();
         $selectedQuizzes = \App\Models\RoomQuiz::where('room_id', $room->id)->pluck('quiz_id')->toArray();
+        $timing = $this->getTimingPayload($room);
         
-        return view('rooms.monitor', compact('room', 'quizzes', 'selectedQuizzes'));
+        return view('rooms.monitor', compact('room', 'quizzes', 'selectedQuizzes', 'timing'));
     }
 
     public function startRoom(Room $room)
     {
         if ($room->user_id !== auth()->id()) abort(403);
-        
-        $room->update(['status' => 'playing', 'code' => 'MULAI-' . Str::random(3)]);
+
+        $now = now();
+        $totalSeconds = $this->getTotalDurationSeconds($room);
+
+        $room->update([
+            'status' => 'playing',
+            'code' => 'MULAI-' . Str::random(3),
+            'started_at' => $now,
+            'ends_at' => $now->copy()->addSeconds($totalSeconds),
+        ]);
+
         return redirect()->back()->with('success', 'Permainan dimulai! Kode room telah ditutup.');
     }
 
@@ -97,10 +108,85 @@ class RoomController extends Controller
             return redirect()->back()->with('error', 'Permainan sudah ditutup sebelumnya.');
         }
 
-        $room->update(['status' => 'finished', 'code' => 'SELESAI-' . Str::random(3)]);
+        $this->finalizeRoom($room);
 
-        // Calculate Winner
-        $participants = $room->participants()->orderByDesc('score')->get();
+        return redirect()->back()->with('success', 'Permainan ditutup! Peringkat bintang/mahkota telah diperbarui.');
+    }
+
+    private function getTotalDurationSeconds(Room $room): int
+    {
+        return max(1, (int) $room->total_questions * (int) $room->timer_per_question);
+    }
+
+    private function getTimingPayload(Room $room): array
+    {
+        $totalSeconds = $this->getTotalDurationSeconds($room);
+        $now = now();
+        $endsAt = $room->ends_at;
+
+        if ($room->status === 'playing' && !$endsAt) {
+            $startedAt = $room->started_at ?? $room->updated_at ?? $now;
+            $endsAt = $startedAt->copy()->addSeconds($totalSeconds);
+        }
+
+        $remainingSeconds = 0;
+        if ($room->status === 'playing' && $endsAt) {
+            $remainingSeconds = max(0, (int) ceil(($endsAt->getTimestampMs() - $now->getTimestampMs()) / 1000));
+        } elseif ($room->status === 'waiting') {
+            $remainingSeconds = $totalSeconds;
+        }
+
+        return [
+            'total_seconds' => $totalSeconds,
+            'remaining_seconds' => $remainingSeconds,
+            'server_now_ms' => (int) $now->getTimestampMs(),
+            'started_at_ms' => $room->started_at ? (int) $room->started_at->getTimestampMs() : null,
+            'ends_at_ms' => $endsAt ? (int) $endsAt->getTimestampMs() : null,
+        ];
+    }
+
+    private function finishRoomIfExpired(Room $room): void
+    {
+        if ($room->status !== 'playing') {
+            return;
+        }
+
+        $endsAt = $room->ends_at;
+        if (!$endsAt) {
+            $startedAt = $room->started_at ?? $room->updated_at ?? now();
+            $endsAt = $startedAt->copy()->addSeconds($this->getTotalDurationSeconds($room));
+        }
+
+        if (now()->greaterThanOrEqualTo($endsAt)) {
+            $this->finalizeRoom($room);
+        }
+    }
+
+    private function finalizeRoom(Room $room): void
+    {
+        $updated = Room::where('id', $room->id)
+            ->where('status', '!=', 'finished')
+            ->update([
+                'status' => 'finished',
+                'code' => 'SELESAI-' . Str::random(3),
+            ]);
+
+        if ($updated === 0) {
+            $room->refresh();
+            return;
+        }
+
+        $room->refresh();
+
+        $finishedAt = $room->ends_at && now()->greaterThan($room->ends_at) ? $room->ends_at : now();
+        $room->participants()
+            ->whereIn('status', ['joined', 'playing'])
+            ->update([
+                'status' => 'finished',
+                'finished_at' => $finishedAt,
+            ]);
+
+        $participants = $room->participants()->with('user')->orderByDesc('score')->get();
         if ($participants->count() > 0) {
             $highestScore = $participants->first()->score;
             
@@ -108,19 +194,13 @@ class RoomController extends Controller
                 $user = $participant->user;
                 if ($user) {
                     if ($participant->score === $highestScore && $highestScore > 0) {
-                        // Winner (or tie for first place)
                         $user->increment('room_streak');
-                    } else {
-                        // Loser
-                        if ($user->room_streak > 0) {
-                            $user->decrement('room_streak');
-                        }
+                    } elseif ($user->room_streak > 0) {
+                        $user->decrement('room_streak');
                     }
                 }
             }
         }
-
-        return redirect()->back()->with('success', 'Permainan ditutup! Peringkat bintang/mahkota telah diperbarui.');
     }
 
     public function updateSettings(Request $request, Room $room)
@@ -172,10 +252,13 @@ class RoomController extends Controller
     public function getMonitorData(Room $room)
     {
         if ($room->user_id !== auth()->id()) abort(403);
+        $this->finishRoomIfExpired($room);
         
         $participants = $room->participants()->with('user')->orderByDesc('score')->get();
         return response()->json([
             'status' => $room->status,
+            'code' => $room->code,
+            'timing' => $this->getTimingPayload($room),
             'participants' => $participants
         ]);
     }
@@ -264,6 +347,7 @@ class RoomController extends Controller
 
     public function lobby(Room $room)
     {
+        $this->finishRoomIfExpired($room);
         $participant = $this->getParticipant($room);
         if (!$participant) return redirect()->route('landing')->with('error', 'Anda belum bergabung ke Room ini.');
 
@@ -271,11 +355,16 @@ class RoomController extends Controller
             return redirect()->route('rooms.play', $room->id);
         }
 
+        if ($room->status === 'finished') {
+            return redirect()->route('rooms.result', $room->id);
+        }
+
         return view('rooms.lobby', compact('room'));
     }
 
     public function checkStatus(Room $room)
     {
+        $this->finishRoomIfExpired($room);
         $participants = $room->participants()->with('user')->get();
         
         $leaderboardIds = \App\Models\User::withCount(['attempts as total_score' => function($query) {
@@ -301,6 +390,7 @@ class RoomController extends Controller
 
         return response()->json([
             'status' => $room->status,
+            'timing' => $this->getTimingPayload($room),
             'participants' => $participantData
         ]);
     }
@@ -308,8 +398,13 @@ class RoomController extends Controller
     // Siswa Play
     public function play(Room $room)
     {
+        $this->finishRoomIfExpired($room);
         $participant = $this->getParticipant($room);
         if (!$participant) return redirect()->route('landing')->with('error', 'Silakan join ulang terlebih dahulu.');
+
+        if ($room->status === 'finished') {
+            return redirect()->route('rooms.result', $room->id);
+        }
 
         if ($room->status !== 'playing') {
             return redirect()->route('rooms.lobby', $room->id);
@@ -340,46 +435,64 @@ class RoomController extends Controller
             return $q;
         })->shuffle();
 
-        return view('rooms.play', compact('room', 'questions'));
+        $timing = $this->getTimingPayload($room);
+
+        return view('rooms.play', compact('room', 'questions', 'timing'));
+    }
+
+    private function evaluateRoomAnswers(Room $room, array $answers, int $participantId): array
+    {
+        $questions = $room->roomQuestions()->with('question')->get();
+        $score = 0;
+        $answersData = [];
+        $now = now();
+
+        foreach ($questions as $rq) {
+            $selected = $answers[$rq->question->id] ?? null;
+            $hasSelection = $selected !== null && $selected !== '';
+
+            if ($rq->question->question_type === 'essay') {
+                $isCorrect = $hasSelection && strtolower(trim((string) $selected)) === strtolower(trim((string) $rq->question->essay_answer));
+            } else {
+                $isCorrect = $selected === $rq->question->correct_option;
+            }
+
+            if ($isCorrect) {
+                $score += 10;
+            }
+
+            $answersData[] = [
+                'room_participant_id' => $participantId,
+                'question_id' => $rq->question->id,
+                'selected_option' => $selected,
+                'is_correct' => $isCorrect,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        return ['score' => $score, 'answers_data' => $answersData];
     }
 
     public function submit(Request $request, Room $room)
     {
         $participant = $this->getParticipant($room);
         if (!$participant) return response()->json(['success' => false, 'message' => 'Not found'], 404);
-                                    
-        $answers = $request->input('answers', []);
-        $questions = $room->roomQuestions()->with('question')->get();
-        
-        $score = 0;
-        $answersData = [];
-        foreach($questions as $rq) {
-            $selected = $answers[$rq->question->id] ?? null;
-            
-            if ($rq->question->question_type === 'essay') {
-                $isCorrect = $selected !== null && strtolower(trim($selected)) === strtolower(trim($rq->question->essay_answer));
-            } else {
-                $isCorrect = ($selected === $rq->question->correct_option);
-            }
-            
-            if ($isCorrect) {
-                $score += 10;
-            }
-            
-            $answersData[] = [
-                'room_participant_id' => $participant->id,
-                'question_id' => $rq->question->id,
-                'selected_option' => $selected,
-                'is_correct' => $isCorrect,
-                'created_at' => now(),
-                'updated_at' => now()
-            ];
+
+        if ($participant->status === 'finished') {
+            return response()->json([
+                'redirect' => route('rooms.result', $room->id)
+            ]);
         }
-        
-        \App\Models\RoomParticipantAnswer::insert($answersData);
+
+        $evaluated = $this->evaluateRoomAnswers($room, $request->input('answers', []), $participant->id);
+
+        if (!empty($evaluated['answers_data'])) {
+            \App\Models\RoomParticipantAnswer::insert($evaluated['answers_data']);
+        }
 
         $participant->update([
-            'score' => $score,
+            'score' => $evaluated['score'],
             'status' => 'finished',
             'finished_at' => now()
         ]);
@@ -391,35 +504,32 @@ class RoomController extends Controller
 
     public function syncProgress(Request $request, Room $room)
     {
+        $this->finishRoomIfExpired($room);
         $participant = $this->getParticipant($room);
         if (!$participant) return response()->json(['success' => false], 404);
-                                    
-        $answers = $request->input('answers', []);
-        $questions = $room->roomQuestions()->with('question')->get();
-        
-        $score = 0;
-        foreach($questions as $rq) {
-            $selected = $answers[$rq->question->id] ?? null;
-            if ($selected !== null && $selected !== '') {
-                if ($rq->question->question_type === 'essay') {
-                    $isCorrect = strtolower(trim($selected)) === strtolower(trim($rq->question->essay_answer));
-                } else {
-                    $isCorrect = ($selected === $rq->question->correct_option);
-                }
-                
-                if ($isCorrect) {
-                    $score += 10;
-                }
-            }
-        }
-        
-        $participant->update(['score' => $score]);
 
-        return response()->json(['success' => true, 'score' => $score]);
+        if ($participant->status === 'finished' || $room->status === 'finished') {
+            return response()->json([
+                'success' => true,
+                'score' => $participant->score,
+                'room_finished' => $room->status === 'finished',
+                'redirect' => route('rooms.result', $room->id),
+            ]);
+        }
+
+        $evaluated = $this->evaluateRoomAnswers($room, $request->input('answers', []), $participant->id);
+        $participant->update(['score' => $evaluated['score']]);
+
+        return response()->json([
+            'success' => true,
+            'score' => $evaluated['score'],
+            'room_finished' => false,
+        ]);
     }
 
     public function result(Room $room)
     {
+        $this->finishRoomIfExpired($room);
         $participant = $this->getParticipant($room);
         if (!$participant) return redirect()->route('landing')->with('error', 'Silakan join ulang terlebih dahulu.');
 

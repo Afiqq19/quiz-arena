@@ -11,9 +11,16 @@ class Room extends Model
         'code',
         'title',
         'status',
+        'started_at',
+        'ends_at',
         'timer_minutes',
         'timer_per_question',
         'total_questions',
+    ];
+
+    protected $casts = [
+        'started_at' => 'datetime',
+        'ends_at' => 'datetime',
     ];
 
     public function user()

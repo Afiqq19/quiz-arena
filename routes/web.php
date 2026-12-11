@@ -126,17 +126,20 @@ Route::get('/update-rahasia-mss', function () {
 
     // Auto-patch .env untuk URL domain & timezone jika di server production
     $envFile = base_path('.env');
-    if (file_exists($envFile)) {
+    if (file_exists($envFile) && is_writable($envFile)) {
         $env = file_get_contents($envFile);
-        if (str_contains($env, 'quizarena.xie.my.id') === false && !app()->isLocal()) {
-            $env = preg_replace('/^APP_URL=.*/m', 'APP_URL=https://quizarena.xie.my.id', $env);
+        $updatedEnv = $env;
+        if (str_contains($updatedEnv, 'quizarena.xie.my.id') === false && !app()->isLocal()) {
+            $updatedEnv = preg_replace('/^APP_URL=.*/m', 'APP_URL=https://quizarena.xie.my.id', $updatedEnv);
         }
-        if (!str_contains($env, 'APP_TIMEZONE=')) {
-            $env .= "\nAPP_TIMEZONE=Asia/Jakarta\n";
+        if (!str_contains($updatedEnv, 'APP_TIMEZONE=')) {
+            $updatedEnv .= "\nAPP_TIMEZONE=Asia/Jakarta\n";
         } else {
-            $env = preg_replace('/^APP_TIMEZONE=.*/m', 'APP_TIMEZONE=Asia/Jakarta', $env);
+            $updatedEnv = preg_replace('/^APP_TIMEZONE=.*/m', 'APP_TIMEZONE=Asia/Jakarta', $updatedEnv);
         }
-        file_put_contents($envFile, $env);
+        if ($updatedEnv !== $env) {
+            file_put_contents($envFile, $updatedEnv);
+        }
     }
 
     $gitPath = 'git';

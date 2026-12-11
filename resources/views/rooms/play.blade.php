@@ -5,27 +5,31 @@
         </h2>
     </x-slot>
 
-    <div class="py-12" x-data="roomQuizApp()" x-init="initQuiz()">
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
-                <div class="p-4 bg-indigo-50 border-b border-indigo-100 flex justify-between items-center">
-                    <div class="text-sm font-medium text-indigo-800">
+    <div class="py-6 sm:py-10" x-data="roomQuizApp()" x-init="initQuiz()">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="bg-white overflow-hidden shadow-xl rounded-2xl mb-6">
+                <div class="p-4 flex flex-wrap justify-between items-center gap-3 border-b border-white/10">
+                    <div class="text-sm font-bold text-cyan-300">
                         Soal <span x-text="currentQuestionIndex + 1"></span> dari {{ $room->total_questions }}
                     </div>
-                    <div class="flex items-center space-x-4">
-                        <button type="button" @click="toggleSound()" class="text-xs font-bold px-3 py-1.5 rounded-full transition-colors flex items-center gap-1" :class="isSoundOn ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-200 text-gray-500'">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <button type="button" @click="toggleSound()" class="text-xs font-bold px-3 py-1.5 rounded-full transition-colors flex items-center gap-1 border border-white/10" :class="isSoundOn ? 'bg-indigo-500/20 text-indigo-300' : 'bg-gray-800 text-gray-400'">
                             <span x-show="isSoundOn">🔊 Suara On</span>
                             <span x-show="!isSoundOn">🔇 Suara Off</span>
                         </button>
-                        <div class="flex items-center space-x-2 text-rose-600 font-bold">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                            <span x-text="formatTime(timeLeft)"></span>
+                        <div class="flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300" title="Sisa Waktu Room">
+                            <span>Room:</span>
+                            <span class="font-mono" x-text="formatTime(roomRemainingSeconds)"></span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-sm font-black px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400" title="Waktu Soal Ini">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <span class="font-mono" x-text="formatTime(timeLeft)"></span>
                         </div>
                     </div>
                 </div>
                 
-                <div class="w-full bg-gray-200 h-1.5">
-                    <div class="bg-indigo-600 h-1.5 transition-all duration-300" :style="`width: ${((currentQuestionIndex + 1) / questions.length) * 100}%`"></div>
+                <div class="w-full bg-gray-800 h-1.5">
+                    <div class="bg-gradient-to-r from-fuchsia-500 to-cyan-400 h-1.5 transition-all duration-300" :style="`width: ${((currentQuestionIndex + 1) / questions.length) * 100}%`"></div>
                 </div>
             </div>
 
@@ -91,19 +95,33 @@
 
     <script>
         function roomQuizApp() {
+            const initialTiming = @json($timing);
             return {
                 questions: @json($questions),
                 currentQuestionIndex: 0,
                 answers: {},
                 timeLeft: 0,
                 timerInterval: null,
+                roomTimerInterval: null,
+                roomPollInterval: null,
+                roomEndsAtMs: initialTiming.ends_at_ms,
+                serverOffsetMs: initialTiming.server_now_ms - Date.now(),
+                roomRemainingSeconds: initialTiming.remaining_seconds,
                 isSubmitting: false,
+                hasSubmitted: false,
                 isSoundOn: true,
                 isCountingDown: false,
                 countdownNumber: 4,
                 
                 initQuiz() {
-                    if(this.questions.length > 0) {
+                    this.startGlobalRoomTimer();
+
+                    if (this.roomRemainingSeconds <= 0) {
+                        this.submitQuiz();
+                        return;
+                    }
+
+                    if (this.questions.length > 0) {
                         this.isCountingDown = true;
                         this.countdownNumber = 4;
                         
@@ -115,19 +133,60 @@
                         
                         let countdownInterval = setInterval(() => {
                             this.countdownNumber--;
-                            if(this.countdownNumber <= 0) {
+                            if (this.countdownNumber <= 0) {
                                 clearInterval(countdownInterval);
                                 this.isCountingDown = false;
-                                this.startTimerForCurrentQuestion();
+                                if (!this.hasSubmitted) {
+                                    this.startTimerForCurrentQuestion();
+                                }
                             }
                         }, 1000);
                     }
                 },
 
+                startGlobalRoomTimer() {
+                    clearInterval(this.roomTimerInterval);
+                    clearInterval(this.roomPollInterval);
+
+                    if (this.roomEndsAtMs) {
+                        this.roomTimerInterval = setInterval(() => {
+                            const estimatedServerNow = Date.now() + this.serverOffsetMs;
+                            const remaining = Math.max(0, Math.ceil((this.roomEndsAtMs - estimatedServerNow) / 1000));
+                            this.roomRemainingSeconds = remaining;
+
+                            if (remaining <= 0 && !this.hasSubmitted) {
+                                clearInterval(this.roomTimerInterval);
+                                this.submitQuiz();
+                            }
+                        }, 500);
+                    }
+
+                    this.roomPollInterval = setInterval(() => {
+                        if (this.hasSubmitted) {
+                            clearInterval(this.roomPollInterval);
+                            return;
+                        }
+                        fetch('{{ route('rooms.status', $room->id) }}')
+                            .then(res => res.json())
+                            .then(data => {
+                                if (data.timing) {
+                                    this.roomEndsAtMs = data.timing.ends_at_ms;
+                                    this.serverOffsetMs = data.timing.server_now_ms - Date.now();
+                                    this.roomRemainingSeconds = data.timing.remaining_seconds;
+                                }
+                                if (data.status === 'finished' && !this.hasSubmitted) {
+                                    this.submitQuiz();
+                                }
+                            })
+                            .catch(() => {});
+                    }, 5000);
+                },
+
                 toggleSound() {
                     this.isSoundOn = !this.isSoundOn;
-                    if(!this.isSoundOn) {
-                        document.getElementById('soundTense').pause();
+                    if (!this.isSoundOn) {
+                        document.getElementById('bgMusic')?.pause();
+                        document.getElementById('soundTense')?.pause();
                     }
                 },
 
@@ -187,7 +246,14 @@
                             'X-CSRF-TOKEN': '{{ csrf_token() }}'
                         },
                         body: JSON.stringify({ answers: this.answers })
-                    }).catch(e => {});
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.room_finished && !this.hasSubmitted) {
+                            this.submitQuiz();
+                        }
+                    })
+                    .catch(e => {});
                 },
                 
                 nextQuestion() {
@@ -214,7 +280,11 @@
                 },
                 
                 submitQuiz() {
+                    if (this.hasSubmitted) return;
+                    this.hasSubmitted = true;
                     clearInterval(this.timerInterval);
+                    clearInterval(this.roomTimerInterval);
+                    clearInterval(this.roomPollInterval);
                     this.isSubmitting = true;
                     
                     let bgm = document.getElementById('bgMusic');
@@ -240,6 +310,7 @@
                         console.error('Error submitting quiz:', error);
                         alert('Terjadi kesalahan saat menyimpan kuis.');
                         this.isSubmitting = false;
+                        this.hasSubmitted = false;
                     });
                 }
             }

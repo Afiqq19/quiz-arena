@@ -5,8 +5,8 @@
         <div class="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-fuchsia-600/20 blur-[120px] animate-pulse pointer-events-none"></div>
         <div class="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-blue-600/20 blur-[120px] animate-pulse pointer-events-none" style="animation-delay: 2s;"></div>
         
-        <div class="max-w-4xl w-full mx-auto sm:px-6 lg:px-8 relative z-10">
-            <div class="bg-gray-900/60 backdrop-blur-3xl border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] rounded-3xl p-10 text-center relative overflow-hidden">
+        <div class="max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div class="bg-gray-900/60 backdrop-blur-3xl border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] rounded-3xl p-5 sm:p-10 text-center relative overflow-hidden">
                 
                 <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5 mix-blend-overlay"></div>
 
@@ -139,6 +139,8 @@
                             this.participants = data.participants;
                             if (data.status === 'playing') {
                                 window.location.href = '{{ route('rooms.play', $room->id) }}';
+                            } else if (data.status === 'finished') {
+                                window.location.href = '{{ route('rooms.result', $room->id) }}';
                             }
                         });
                 }

@@ -37,36 +37,43 @@
             <form id="quizForm" action="{{ route('rooms.submit', $room) }}" method="POST">
                 @csrf
                 <template x-for="(question, index) in questions" :key="question.id">
-                    <div x-show="currentQuestionIndex === index" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-8" x-transition.opacity>
-                        
-                        <h3 class="text-xl font-medium text-gray-900 mb-6" x-text="question.question_text"></h3>
+                    <div x-show="currentQuestionIndex === index" class="bg-slate-900/80 backdrop-blur-2xl border border-white/10 overflow-hidden shadow-2xl rounded-3xl p-5 sm:p-8" x-transition.opacity>
+
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-xs font-bold uppercase tracking-wider mb-4">
+                            <span>Pertanyaan <span x-text="index + 1"></span></span>
+                        </div>
+
+                        <h3 class="text-lg sm:text-2xl font-bold text-white leading-relaxed mb-6" x-text="question.question_text"></h3>
                         
                         <!-- Pilihan Ganda -->
-                        <div class="space-y-4" x-show="question.question_type !== 'essay'">
-                            <template x-for="option in question.shuffled_options" :key="option.key">
-                                <label class="flex items-center p-4 border rounded-xl cursor-pointer transition-colors" :class="answers[question.id] === option.key ? 'border-fuchsia-500 bg-fuchsia-900/30 text-white shadow-[0_0_15px_rgba(217,70,239,0.3)]' : 'border-gray-700 hover:bg-gray-800 text-gray-300'">
-                                    <input type="radio" :name="`answers[${question.id}]`" :value="option.key" x-model="answers[question.id]" class="w-4 h-4 text-fuchsia-500 border-gray-600 focus:ring-fuchsia-500 focus:ring-offset-gray-900 bg-gray-800">
-                                    <span class="ml-4 block font-medium" x-text="option.text"></span>
+                        <div class="space-y-3" x-show="question.question_type !== 'essay'">
+                            <template x-for="(option, optIdx) in question.shuffled_options" :key="option.key">
+                                <label class="flex items-center p-4 border rounded-2xl cursor-pointer transition-all active:scale-[0.99]" :class="answers[question.id] === option.key ? 'border-fuchsia-400 bg-fuchsia-500/20 text-white shadow-[0_0_20px_rgba(217,70,239,0.28)]' : 'border-white/10 bg-white/5 hover:bg-white/10 text-gray-200'">
+                                    <input type="radio" :name="`answers[${question.id}]`" :value="option.key" x-model="answers[question.id]" class="sr-only">
+                                    <span class="w-8 h-8 rounded-xl flex-shrink-0 flex items-center justify-center font-black text-xs border transition-colors"
+                                          :class="answers[question.id] === option.key ? 'bg-fuchsia-500 border-fuchsia-300 text-white' : 'bg-black/30 border-white/15 text-gray-300'"
+                                          x-text="['A', 'B', 'C', 'D'][optIdx] || option.key"></span>
+                                    <span class="ml-3.5 block font-semibold text-sm sm:text-base" x-text="option.text"></span>
                                 </label>
                             </template>
                         </div>
 
                         <!-- Esai -->
                         <div x-show="question.question_type === 'essay'" class="space-y-4">
-                            <div class="bg-cyan-500/10 border border-cyan-500/30 rounded-xl p-3 flex items-center gap-2 text-cyan-400 text-sm">
+                            <div class="bg-cyan-500/10 border border-cyan-500/30 rounded-xl p-3 flex items-center gap-2 text-cyan-300 text-sm">
                                 <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                 <span>Ketik jawaban Anda dalam <strong>1 kata</strong></span>
                             </div>
-                            <input type="text" :name="`answers[${question.id}]`" x-model="answers[question.id]" class="w-full bg-gray-800 border-2 border-gray-700 rounded-xl px-6 py-4 text-white text-lg font-bold focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all placeholder-gray-500" placeholder="Ketik jawaban di sini..." autocomplete="off">
+                            <input type="text" :name="`answers[${question.id}]`" x-model="answers[question.id]" class="w-full bg-black/40 border-2 border-white/15 rounded-2xl px-5 py-4 text-white text-base sm:text-lg font-bold focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all placeholder-gray-500" placeholder="Ketik jawaban di sini..." autocomplete="off">
                         </div>
                         
                         <div class="mt-8 flex justify-end">
-                            <button type="button" x-show="currentQuestionIndex < questions.length - 1" @click="nextQuestion()" class="inline-flex items-center px-6 py-3 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:outline-none focus:border-indigo-900 focus:ring ring-indigo-300 disabled:opacity-25 transition">
+                            <button type="button" x-show="currentQuestionIndex < questions.length - 1" @click="nextQuestion()" class="w-full sm:w-auto inline-flex items-center justify-center px-7 py-3.5 bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 rounded-2xl font-bold text-sm text-white uppercase tracking-wider transition-all shadow-lg active:scale-95">
                                 Selanjutnya &rarr;
                             </button>
                             
-                            <button type="button" x-show="currentQuestionIndex === questions.length - 1" @click="submitQuiz()" class="inline-flex items-center px-6 py-3 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 focus:outline-none focus:border-green-900 focus:ring ring-green-300 disabled:opacity-25 transition">
-                                SELESAI
+                            <button type="button" x-show="currentQuestionIndex === questions.length - 1" @click="submitQuiz()" class="w-full sm:w-auto inline-flex items-center justify-center px-8 py-3.5 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 rounded-2xl font-black text-sm text-white uppercase tracking-wider transition-all shadow-[0_0_20px_rgba(16,185,129,0.35)] active:scale-95">
+                                SELESAI &amp; KIRIM
                             </button>
                         </div>
                     </div>

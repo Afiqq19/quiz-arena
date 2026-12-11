@@ -1,60 +1,219 @@
 <x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-bold text-2xl text-white leading-tight">
-            {{ __('Papan Peringkat Global') }}
-        </h2>
-    </x-slot>
+    @php
+        $topScore = (int) ($leaderboard->max('total_score') ?? 0);
+        $totalPlayers = $leaderboard->count();
+        $myIndex = auth()->check() ? $leaderboard->search(fn ($r) => (int) $r->user_id === (int) auth()->id()) : false;
+        $myRank = $myIndex !== false ? $myIndex + 1 : null;
 
-    <div class="py-12 relative overflow-hidden">
-        <!-- Decorative Elements -->
-        <div class="absolute top-0 right-0 w-[500px] h-[500px] bg-fuchsia-600/10 rounded-full mix-blend-screen filter blur-[100px] pointer-events-none"></div>
-        <div class="absolute bottom-0 left-0 w-[500px] h-[500px] bg-blue-600/10 rounded-full mix-blend-screen filter blur-[100px] pointer-events-none"></div>
+        $entries = $leaderboard->values()->map(function ($row, $idx) {
+            $user = $row->user;
+            return [
+                'rank' => $idx + 1,
+                'user_id' => $row->user_id,
+                'name' => $user?->name ?? 'Pemain',
+                'avatar' => $user?->avatar ?? null,
+                'room_streak' => (int) ($user?->room_streak ?? 0),
+                'total_score' => (int) $row->total_score,
+                'quizzes_taken' => (int) $row->quizzes_taken,
+                'avg_score' => $row->quizzes_taken > 0 ? (int) round($row->total_score / $row->quizzes_taken) : 0,
+            ];
+        });
+    @endphp
 
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 relative z-10">
-            <div class="text-center mb-12">
-                <h1 class="text-5xl font-black text-white mb-4">Papan Peringkat <span class="bg-clip-text text-transparent bg-gradient-to-r from-fuchsia-400 to-blue-400">Global</span></h1>
-                <p class="text-lg text-gray-300">Siapa yang pantas menyandang gelar juara kuis sejati?</p>
-            </div>
+    <div class="min-h-screen pt-3 sm:pt-6 pb-20 relative overflow-hidden"
+         x-data="{
+             search: '',
+             entries: @js($entries),
+             authId: {{ auth()->check() ? (int) auth()->id() : 'null' }},
+             topScore: {{ $topScore }},
+             get filteredEntries() {
+                 const q = this.search.trim().toLowerCase();
+                 if (!q) return this.entries;
+                 return this.entries.filter(e => e.name.toLowerCase().includes(q));
+             }
+         }">
 
-            <div class="bg-gray-900/80 rounded-[22px] p-1 shadow-2xl relative overflow-hidden group">
-                <div class="absolute inset-0 bg-gradient-to-br from-fuchsia-500/20 to-blue-500/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                <div class="bg-gray-900 rounded-[20px] p-6 md:p-10 backdrop-blur-xl relative z-10 border border-gray-700/50">
-                    
-                    <div class="space-y-4">
-                        @forelse($leaderboard as $index => $row)
-                            <div class="flex items-center justify-between p-4 md:p-6 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                                <div class="flex items-center gap-6">
-                                    <div class="w-14 h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center font-black text-2xl md:text-3xl shadow-inner
-                                        {{ $index == 0 ? 'bg-gradient-to-br from-yellow-300 to-yellow-600 text-yellow-900 shadow-yellow-500/50 scale-110' : 
-                                          ($index == 1 ? 'bg-gradient-to-br from-gray-300 to-gray-500 text-gray-900 shadow-gray-500/50' : 
-                                          ($index == 2 ? 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100 shadow-amber-700/50' : 'bg-white/10 text-white')) }}">
-                                        #{{ $index + 1 }}
-                                    </div>
-                                    <div>
-                                        <p class="font-black text-xl md:text-2xl text-gray-100">{{ $row->user->name }}</p>
-                                        <p class="text-sm md:text-base text-gray-400 mt-1">
-                                            <span class="inline-block w-2 h-2 rounded-full bg-green-500 mr-2"></span>
-                                            {{ $row->quizzes_taken }} Kuis Selesai
-                                        </p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <div class="font-black text-3xl md:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-blue-400">
-                                        {{ number_format($row->total_score) }}
-                                    </div>
-                                    <div class="text-xs md:text-sm uppercase tracking-widest text-gray-500 font-bold mt-1">Total Skor</div>
-                                </div>
-                            </div>
-                        @empty
-                            <div class="py-20 text-center text-gray-400 flex flex-col items-center">
-                                <svg class="w-20 h-20 mb-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                                <p class="text-2xl font-bold mb-2">Papan Peringkat Kosong</p>
-                                <p class="text-gray-500">Belum ada skor yang tercatat. Mari jadi sang legenda pertama!</p>
-                            </div>
-                        @endforelse
+        <!-- Ambient Glows -->
+        <div class="absolute -top-24 right-1/4 w-80 h-80 bg-fuchsia-600/15 blur-[120px] rounded-full pointer-events-none"></div>
+        <div class="absolute top-1/3 -left-24 w-80 h-80 bg-cyan-600/15 blur-[120px] rounded-full pointer-events-none"></div>
+
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-6">
+
+            <!-- Compact Hero Header -->
+            <div class="bg-slate-900/75 backdrop-blur-2xl border border-white/10 rounded-3xl p-5 sm:p-8 shadow-2xl relative overflow-hidden">
+                <div class="absolute -right-12 -top-12 w-48 h-48 bg-amber-400/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
+                    <div>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase tracking-widest mb-3">
+                            <span>🏆</span> Hall of Fame
+                        </span>
+                        <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                            Papan Peringkat <span class="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 via-violet-300 to-cyan-400">Global</span>
+                        </h1>
+                        <p class="text-sm sm:text-base text-gray-400 mt-1.5">
+                            Akumulasi skor resmi dari seluruh kuis yang telah diselesaikan.
+                        </p>
+                    </div>
+
+                    <!-- Summary Stat Pills -->
+                    <div class="grid grid-cols-3 gap-2.5 sm:gap-3 w-full md:w-auto">
+                        <div class="bg-black/35 border border-white/10 rounded-2xl px-3.5 py-3 text-center">
+                            <span class="block text-[10px] sm:text-[11px] uppercase tracking-wider text-gray-400 font-bold">Pemain</span>
+                            <span class="text-lg sm:text-2xl font-black text-white mt-0.5 block">{{ $totalPlayers }}</span>
+                        </div>
+                        <div class="bg-amber-500/10 border border-amber-400/25 rounded-2xl px-3.5 py-3 text-center">
+                            <span class="block text-[10px] sm:text-[11px] uppercase tracking-wider text-amber-300 font-bold">Tertinggi</span>
+                            <span class="text-lg sm:text-2xl font-black text-amber-300 mt-0.5 block">{{ number_format($topScore) }}</span>
+                        </div>
+                        <div class="bg-fuchsia-500/10 border border-fuchsia-400/25 rounded-2xl px-3.5 py-3 text-center">
+                            <span class="block text-[10px] sm:text-[11px] uppercase tracking-wider text-fuchsia-300 font-bold">Posisimu</span>
+                            <span class="text-lg sm:text-2xl font-black text-fuchsia-300 mt-0.5 block">{{ $myRank ? '#' . $myRank : '-' }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
+
+            @if($entries->isNotEmpty())
+                <!-- Top 3 Podium Showcase -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                    @php
+                        $podiumOrder = $entries->count() >= 3 ? [1, 0, 2] : $entries->keys()->all();
+                    @endphp
+
+                    @foreach($podiumOrder as $pos)
+                        @php $item = $entries->get($pos); @endphp
+                        @if($item)
+                            @php
+                                $isFirst = $item['rank'] === 1;
+                                $isSecond = $item['rank'] === 2;
+                            @endphp
+                            <div class="relative rounded-3xl border p-5 sm:p-6 backdrop-blur-xl transition-all hover:-translate-y-1 shadow-xl overflow-hidden {{ $isFirst ? 'md:order-2 bg-gradient-to-b from-amber-500/20 via-slate-900/90 to-slate-900/95 border-amber-400/40 shadow-[0_0_40px_rgba(251,191,36,0.18)] md:pb-9' : ($isSecond ? 'md:order-1 bg-gradient-to-b from-slate-300/15 via-slate-900/90 to-slate-900/95 border-slate-300/25' : 'md:order-3 bg-gradient-to-b from-amber-700/20 via-slate-900/90 to-slate-900/95 border-amber-600/30') }}">
+                                <div class="flex items-center justify-between mb-4">
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider {{ $isFirst ? 'bg-amber-400 text-amber-950' : ($isSecond ? 'bg-slate-200 text-slate-900' : 'bg-amber-700 text-amber-100') }}">
+                                        {{ $isFirst ? '👑 Juara #1' : '#' . $item['rank'] }}
+                                    </span>
+                                    <span class="text-xs font-semibold text-gray-400">{{ $item['quizzes_taken'] }} kuis</span>
+                                </div>
+
+                                <div class="flex items-center gap-3.5 mb-4">
+                                    @if($item['avatar'])
+                                        <img src="{{ asset('storage/' . $item['avatar']) }}" alt="{{ $item['name'] }}" class="w-12 h-12 rounded-2xl object-cover border border-white/20 flex-shrink-0">
+                                    @else
+                                        <div class="w-12 h-12 rounded-2xl flex-shrink-0 flex items-center justify-center font-black text-lg {{ $isFirst ? 'bg-gradient-to-br from-yellow-300 to-amber-500 text-amber-950' : ($isSecond ? 'bg-gradient-to-br from-slate-200 to-slate-500 text-slate-900' : 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100') }}">
+                                            {{ strtoupper(mb_substr($item['name'], 0, 1)) }}
+                                        </div>
+                                    @endif
+
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-1.5">
+                                            <h3 class="font-black text-white text-base sm:text-lg truncate">{{ $item['name'] }}</h3>
+                                            @if($item['room_streak'] >= 4)
+                                                <span class="text-sm" title="Mahkota">👑</span>
+                                            @elseif($item['room_streak'] >= 1)
+                                                <span class="text-xs" title="Bintang">⭐</span>
+                                            @endif
+                                        </div>
+                                        <p class="text-xs text-gray-400 mt-0.5">Rata-rata {{ number_format($item['avg_score']) }} pts / kuis</p>
+                                    </div>
+                                </div>
+
+                                <div class="pt-3 border-t border-white/10 flex items-baseline justify-between">
+                                    <span class="text-[11px] uppercase tracking-widest text-gray-400 font-bold">Total Skor</span>
+                                    <span class="text-2xl sm:text-3xl font-black text-transparent bg-clip-text {{ $isFirst ? 'bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-500' : 'bg-gradient-to-r from-fuchsia-300 to-cyan-300' }}">
+                                        {{ number_format($item['total_score']) }}
+                                    </span>
+                                </div>
+                            </div>
+                        @endif
+                    @endforeach
+                </div>
+
+                <!-- Full Ranking Card with Search -->
+                <div class="bg-slate-900/80 backdrop-blur-2xl border border-white/10 rounded-3xl p-5 sm:p-7 shadow-2xl">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                        <h2 class="font-black text-lg sm:text-xl text-white flex items-center gap-2.5">
+                            <span class="p-2 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                            </span>
+                            Semua Peringkat
+                        </h2>
+
+                        <div class="relative w-full sm:w-64">
+                            <input type="text"
+                                   x-model="search"
+                                   placeholder="Cari nama pemain..."
+                                   class="w-full bg-black/40 border border-white/10 rounded-xl pl-9 pr-4 py-2 text-sm text-white placeholder-gray-400 focus:border-fuchsia-400 focus:ring-fuchsia-400">
+                            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        <template x-for="row in filteredEntries" :key="row.user_id">
+                            <div class="relative overflow-hidden rounded-2xl p-3.5 sm:p-4 border transition-all"
+                                 :class="authId && row.user_id === authId
+                                     ? 'bg-fuchsia-500/15 border-fuchsia-400/45 shadow-[0_0_20px_rgba(217,70,239,0.15)]'
+                                     : 'bg-white/5 border-white/10 hover:bg-white/10'">
+
+                                <!-- Score progress fill -->
+                                <div class="absolute inset-y-0 left-0 bg-gradient-to-r from-fuchsia-500/10 to-cyan-500/5 pointer-events-none transition-all duration-500"
+                                     :style="`width: ${topScore > 0 ? Math.round((row.total_score / topScore) * 100) : 0}%`"></div>
+
+                                <div class="relative z-10 flex items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                                        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex-shrink-0 flex items-center justify-center font-black text-xs sm:text-sm"
+                                             :class="row.rank === 1 ? 'bg-gradient-to-br from-yellow-300 to-amber-500 text-amber-950' :
+                                                    (row.rank === 2 ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-900' :
+                                                    (row.rank === 3 ? 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100' : 'bg-white/10 text-gray-300'))"
+                                             x-text="'#' + row.rank">
+                                        </div>
+
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="font-bold text-white text-sm sm:text-base truncate" x-text="row.name"></span>
+                                                <template x-if="authId && row.user_id === authId">
+                                                    <span class="text-[10px] font-bold uppercase tracking-wider bg-fuchsia-500/30 text-fuchsia-200 border border-fuchsia-400/30 px-2 py-0.5 rounded-md">Kamu</span>
+                                                </template>
+                                                <template x-if="row.room_streak >= 4">
+                                                    <span class="text-sm" title="Mahkota">👑</span>
+                                                </template>
+                                                <template x-if="row.room_streak >= 1 && row.room_streak < 4">
+                                                    <span class="text-xs" title="Bintang">⭐</span>
+                                                </template>
+                                            </div>
+                                            <p class="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
+                                                <span class="inline-flex items-center gap-1 text-emerald-300">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                                    <span x-text="row.quizzes_taken + ' Kuis Selesai'"></span>
+                                                </span>
+                                                <span class="text-gray-600">&bull;</span>
+                                                <span x-text="'Avg ' + row.avg_score + ' pts'"></span>
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div class="text-right flex-shrink-0">
+                                        <span class="font-black text-xl sm:text-2xl text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-300 to-cyan-300" x-text="row.total_score.toLocaleString('en-US')"></span>
+                                        <span class="block text-[10px] uppercase tracking-widest text-gray-400 font-bold">Total Skor</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div x-show="filteredEntries.length === 0" class="py-8 text-center text-gray-400 text-sm">
+                            Pemain dengan nama "<span x-text="search" class="text-white font-semibold"></span>" tidak ditemukan.
+                        </div>
+                    </div>
+                </div>
+            @else
+                <!-- Empty State -->
+                <div class="bg-slate-900/80 backdrop-blur-2xl border border-white/10 rounded-3xl p-12 text-center shadow-2xl">
+                    <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-3xl">🏆</div>
+                    <h2 class="text-2xl font-black text-white mb-2">Papan Peringkat Masih Kosong</h2>
+                    <p class="text-gray-400 text-sm sm:text-base max-w-md mx-auto">Belum ada skor yang tercatat. Selesaikan kuis pertamamu dan jadilah juara #1!</p>
+                </div>
+            @endif
+
         </div>
     </div>
 </x-app-layout>

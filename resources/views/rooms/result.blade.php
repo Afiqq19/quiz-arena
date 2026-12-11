@@ -85,13 +85,19 @@
                             </div>
                         </div>
 
-                        <!-- Replay Fireworks Button for Rank 1 -->
-                        <div x-show="myRank === 1" class="mt-6">
+                        <!-- Replay Fireworks & Sound Controls for Rank 1 -->
+                        <div x-show="myRank === 1" class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                             <button type="button"
-                                    @click="launchFireworksShow(3500)"
+                                    @click="soundEnabled = true; FireworksEngine.unlock(); launchFireworksShow(4500)"
                                     class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs sm:text-sm font-bold transition-all active:scale-95">
                                 <span>🎆</span>
                                 <span>Nyalakan Kembang Api Lagi</span>
+                            </button>
+                            <button type="button"
+                                    @click="toggleSound()"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-all active:scale-95"
+                                    :class="soundEnabled ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/10 border-white/15 text-gray-300'">
+                                <span x-text="soundEnabled ? '🔊 Suara On' : '🔇 Suara Off'"></span>
                             </button>
                         </div>
                     </div>
@@ -238,13 +244,119 @@
 
         <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
         <script>
-            // Custom HTML5 Canvas Fireworks Engine (Rising Rockets + Multi-Color Starbursts)
+            // Custom HTML5 Canvas Fireworks Engine + Web Audio Synthesizer
             const FireworksEngine = (() => {
                 let canvas, ctx, animationId = null;
                 let rockets = [], particles = [];
                 let activeUntil = 0;
                 let lastLaunch = 0;
+                let audioCtx = null;
+                let noiseBuffer = null;
+                let soundEnabled = true;
                 const palette = ['#facc15', '#f472b6', '#38bdf8', '#34d399', '#a78bfa', '#fb7185', '#ffffff'];
+
+                function getAudioContext() {
+                    if (!soundEnabled) return null;
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return null;
+                    if (!audioCtx) {
+                        audioCtx = new AudioCtx();
+                        const bufferSize = audioCtx.sampleRate * 1.5;
+                        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                        const data = noiseBuffer.getChannelData(0);
+                        for (let i = 0; i < bufferSize; i++) {
+                            data[i] = Math.random() * 2 - 1;
+                        }
+                    }
+                    return audioCtx;
+                }
+
+                function unlock() {
+                    const ac = getAudioContext();
+                    if (ac && ac.state === 'suspended') {
+                        ac.resume().catch(() => {});
+                    }
+                }
+
+                function setSoundEnabled(enabled) {
+                    soundEnabled = !!enabled;
+                    if (soundEnabled) unlock();
+                }
+
+                function playLaunchSound() {
+                    const ac = getAudioContext();
+                    if (!ac || ac.state !== 'running' || !noiseBuffer) return;
+                    const now = ac.currentTime;
+
+                    const src = ac.createBufferSource();
+                    src.buffer = noiseBuffer;
+
+                    const filter = ac.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(420, now);
+                    filter.frequency.exponentialRampToValueAtTime(1400, now + 0.35);
+                    filter.Q.value = 3.5;
+
+                    const gain = ac.createGain();
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.055, now + 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+                    src.connect(filter).connect(gain).connect(ac.destination);
+                    src.start(now);
+                    src.stop(now + 0.4);
+                }
+
+                function playExplosionSound() {
+                    const ac = getAudioContext();
+                    if (!ac || ac.state !== 'running' || !noiseBuffer) return;
+                    const now = ac.currentTime;
+
+                    // 1. Deep sub-bass thump
+                    const osc = ac.createOscillator();
+                    const oscGain = ac.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(140, now);
+                    osc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+                    oscGain.gain.setValueAtTime(0.28, now);
+                    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                    osc.connect(oscGain).connect(ac.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.46);
+
+                    // 2. Burst roar
+                    const burst = ac.createBufferSource();
+                    burst.buffer = noiseBuffer;
+                    const lp = ac.createBiquadFilter();
+                    lp.type = 'lowpass';
+                    lp.frequency.setValueAtTime(2200, now);
+                    lp.frequency.exponentialRampToValueAtTime(220, now + 0.55);
+
+                    const burstGain = ac.createGain();
+                    burstGain.gain.setValueAtTime(0.32, now);
+                    burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+                    burst.connect(lp).connect(burstGain).connect(ac.destination);
+                    burst.start(now);
+                    burst.stop(now + 0.62);
+
+                    // 3. Sparkle crackles
+                    for (let i = 0; i < 4; i++) {
+                        const offset = 0.06 + Math.random() * 0.28;
+                        const crack = ac.createBufferSource();
+                        crack.buffer = noiseBuffer;
+                        const hp = ac.createBiquadFilter();
+                        hp.type = 'bandpass';
+                        hp.frequency.setValueAtTime(2600 + Math.random() * 2400, now + offset);
+                        hp.Q.value = 2.0;
+
+                        const cGain = ac.createGain();
+                        cGain.gain.setValueAtTime(0.09, now + offset);
+                        cGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.055);
+                        crack.connect(hp).connect(cGain).connect(ac.destination);
+                        crack.start(now + offset);
+                        crack.stop(now + offset + 0.06);
+                    }
+                }
 
                 function resize() {
                     if (!canvas) return;
@@ -259,6 +371,8 @@
                     ctx = canvas.getContext('2d');
                     resize();
                     window.addEventListener('resize', resize);
+                    window.addEventListener('pointerdown', unlock, { once: true });
+                    window.addEventListener('keydown', unlock, { once: true });
                 }
 
                 function spawnRocket() {
@@ -274,9 +388,11 @@
                         color,
                         trail: []
                     });
+                    playLaunchSound();
                 }
 
                 function explode(x, y, baseColor) {
+                    playExplosionSound();
                     const count = 48 + Math.floor(Math.random() * 28);
                     const secondary = palette[Math.floor(Math.random() * palette.length)];
                     for (let i = 0; i < count; i++) {
@@ -363,6 +479,7 @@
 
                 function launch(durationMs = 4500) {
                     initCanvas();
+                    unlock();
                     if (!canvas) return;
                     const now = performance.now();
                     activeUntil = Math.max(activeUntil, now + durationMs);
@@ -385,7 +502,7 @@
                     }
                 }
 
-                return { launch };
+                return { launch, unlock, setSoundEnabled };
             })();
 
             document.addEventListener('alpine:init', () => {
@@ -395,6 +512,7 @@
                     roomStatus: '{{ $room->status }}',
                     participants: @json($participantsData),
                     displayedScore: 0,
+                    soundEnabled: true,
                     pollInterval: null,
                     celebratedInitial: false,
                     celebratedFinal: false,
@@ -455,7 +573,13 @@
                     },
 
                     launchFireworksShow(durationMs = 4500) {
+                        FireworksEngine.setSoundEnabled(this.soundEnabled);
                         FireworksEngine.launch(durationMs);
+                    },
+
+                    toggleSound() {
+                        this.soundEnabled = !this.soundEnabled;
+                        FireworksEngine.setSoundEnabled(this.soundEnabled);
                     },
 
                     async fetchStatus() {

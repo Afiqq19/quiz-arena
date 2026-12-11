@@ -54,8 +54,11 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
-            'ignore_exceptions' => false,
+            'channels' => array_values(array_unique(array_merge(
+                array_filter(array_map('trim', explode(',', (string) env('LOG_STACK', 'single'))), 'strlen'),
+                ['stderr']
+            ))),
+            'ignore_exceptions' => true,
         ],
 
         'single' => [

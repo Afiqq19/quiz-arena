@@ -151,10 +151,18 @@ Route::get('/update-rahasia-mss', function () {
 
     putenv('GIT_TERMINAL_PROMPT=0');
     putenv('GCM_INTERACTIVE=false');
+    if (DIRECTORY_SEPARATOR === '/') {
+        if (!getenv('HOME')) {
+            putenv('HOME=/tmp');
+        }
+        if (!getenv('COMPOSER_HOME')) {
+            putenv('COMPOSER_HOME=/tmp/.composer');
+        }
+    }
 
-    $output0 = shell_exec("cd \"$repoDir\" && \"$gitPath\" config --global --add safe.directory \"*\" 2>&1");
-    $output1 = shell_exec("cd \"$repoDir\" && \"$gitPath\" fetch --all 2>&1");
-    $output2 = shell_exec("cd \"$repoDir\" && \"$gitPath\" reset --hard origin/main 2>&1");
+    $output0 = shell_exec("cd \"$repoDir\" && \"$gitPath\" -c safe.directory=\"*\" config --global --add safe.directory \"*\" 2>&1");
+    $output1 = shell_exec("cd \"$repoDir\" && \"$gitPath\" -c safe.directory=\"*\" fetch --all 2>&1");
+    $output2 = shell_exec("cd \"$repoDir\" && \"$gitPath\" -c safe.directory=\"*\" reset --hard origin/main 2>&1");
     $output3 = shell_exec("cd \"$repoDir\" && composer install --no-interaction --prefer-dist --optimize-autoloader 2>&1");
     $output4 = shell_exec("cd \"$repoDir\" && php artisan migrate --force 2>&1");
     $output_clear = shell_exec("cd \"$repoDir\" && php artisan optimize:clear 2>&1");

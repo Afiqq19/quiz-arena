@@ -74,13 +74,13 @@ class RoomController extends Controller
     {
         if ($room->user_id !== auth()->id()) abort(403);
         $this->finishRoomIfExpired($room);
-        $room->load('participants.user');
         
         $quizzes = \App\Models\Quiz::all();
         $selectedQuizzes = \App\Models\RoomQuiz::where('room_id', $room->id)->pluck('quiz_id')->toArray();
         $timing = $this->getTimingPayload($room);
+        $initialParticipants = $this->formatMonitorParticipants($room);
         
-        return view('rooms.monitor', compact('room', 'quizzes', 'selectedQuizzes', 'timing'));
+        return view('rooms.monitor', compact('room', 'quizzes', 'selectedQuizzes', 'timing', 'initialParticipants'));
     }
 
     public function startRoom(Room $room)
@@ -249,17 +249,71 @@ class RoomController extends Controller
         return back()->with('success', 'Pengaturan Room berhasil diperbarui! Soal telah diacak ulang.');
     }
 
+    private function formatMonitorParticipants(Room $room): array
+    {
+        $totalQuestions = max(1, (int) $room->total_questions);
+        $startPoint = $room->started_at ?? ($room->status === 'playing' ? $room->updated_at : null);
+
+        $participants = $room->participants()
+            ->with('user:id,name,room_streak')
+            ->get()
+            ->sort(function ($a, $b) {
+                if ((int) $b->score !== (int) $a->score) {
+                    return (int) $b->score <=> (int) $a->score;
+                }
+                if ((int) $b->answered_count !== (int) $a->answered_count) {
+                    return (int) $b->answered_count <=> (int) $a->answered_count;
+                }
+                $aTime = $a->last_answered_at?->getTimestampMs() ?? PHP_INT_MAX;
+                $bTime = $b->last_answered_at?->getTimestampMs() ?? PHP_INT_MAX;
+                if ($aTime !== $bTime) {
+                    return $aTime <=> $bTime;
+                }
+                return $a->id <=> $b->id;
+            })
+            ->values();
+
+        return $participants->map(function ($p) use ($totalQuestions, $startPoint) {
+            $answered = (int) ($p->answered_count ?? 0);
+            $avgSecPerQuestion = null;
+            $elapsedSeconds = 0;
+
+            if ($startPoint && $answered > 0) {
+                $endPoint = $p->finished_at ?? $p->last_answered_at ?? now();
+                $elapsedSeconds = max(1, (int) ceil(($endPoint->getTimestampMs() - $startPoint->getTimestampMs()) / 1000));
+                $avgSecPerQuestion = round($elapsedSeconds / $answered, 1);
+            }
+
+            return [
+                'id' => $p->id,
+                'user_id' => $p->user_id,
+                'user' => $p->user ? [
+                    'id' => $p->user->id,
+                    'name' => $p->user->name,
+                    'room_streak' => (int) $p->user->room_streak,
+                ] : null,
+                'guest_name' => $p->guest_name,
+                'score' => (int) $p->score,
+                'answered_count' => $answered,
+                'total_questions' => $totalQuestions,
+                'progress_percent' => min(100, (int) round(($answered / $totalQuestions) * 100)),
+                'avg_sec_per_question' => $avgSecPerQuestion,
+                'elapsed_seconds' => $elapsedSeconds,
+                'status' => $p->status,
+            ];
+        })->all();
+    }
+
     public function getMonitorData(Room $room)
     {
         if ($room->user_id !== auth()->id()) abort(403);
         $this->finishRoomIfExpired($room);
         
-        $participants = $room->participants()->with('user')->orderByDesc('score')->get();
         return response()->json([
             'status' => $room->status,
             'code' => $room->code,
             'timing' => $this->getTimingPayload($room),
-            'participants' => $participants
+            'participants' => $this->formatMonitorParticipants($room),
         ]);
     }
 
@@ -444,12 +498,17 @@ class RoomController extends Controller
     {
         $questions = $room->roomQuestions()->with('question')->get();
         $score = 0;
+        $answeredCount = 0;
         $answersData = [];
         $now = now();
 
         foreach ($questions as $rq) {
             $selected = $answers[$rq->question->id] ?? null;
             $hasSelection = $selected !== null && $selected !== '';
+
+            if ($hasSelection) {
+                $answeredCount++;
+            }
 
             if ($rq->question->question_type === 'essay') {
                 $isCorrect = $hasSelection && strtolower(trim((string) $selected)) === strtolower(trim((string) $rq->question->essay_answer));
@@ -471,7 +530,11 @@ class RoomController extends Controller
             ];
         }
 
-        return ['score' => $score, 'answers_data' => $answersData];
+        return [
+            'score' => $score,
+            'answered_count' => $answeredCount,
+            'answers_data' => $answersData,
+        ];
     }
 
     public function submit(Request $request, Room $room)
@@ -491,10 +554,13 @@ class RoomController extends Controller
             \App\Models\RoomParticipantAnswer::insert($evaluated['answers_data']);
         }
 
+        $now = now();
         $participant->update([
             'score' => $evaluated['score'],
+            'answered_count' => $evaluated['answered_count'],
+            'last_answered_at' => $evaluated['answered_count'] > 0 ? ($participant->last_answered_at ?? $now) : $participant->last_answered_at,
             'status' => 'finished',
-            'finished_at' => now()
+            'finished_at' => $now,
         ]);
 
         return response()->json([
@@ -518,11 +584,23 @@ class RoomController extends Controller
         }
 
         $evaluated = $this->evaluateRoomAnswers($room, $request->input('answers', []), $participant->id);
-        $participant->update(['score' => $evaluated['score']]);
+        $changed = $evaluated['answered_count'] !== (int) $participant->answered_count
+            || $evaluated['score'] !== (int) $participant->score;
+
+        $updateData = [
+            'score' => $evaluated['score'],
+            'answered_count' => $evaluated['answered_count'],
+        ];
+        if ($changed || ($evaluated['answered_count'] > 0 && !$participant->last_answered_at)) {
+            $updateData['last_answered_at'] = now();
+        }
+
+        $participant->update($updateData);
 
         return response()->json([
             'success' => true,
             'score' => $evaluated['score'],
+            'answered_count' => $evaluated['answered_count'],
             'room_finished' => false,
         ]);
     }

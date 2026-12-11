@@ -253,14 +253,26 @@
 
             <!-- Live Leaderboard -->
             <div class="bg-gray-900/80 backdrop-blur-xl p-5 sm:p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <h3 class="font-black text-xl sm:text-2xl text-white flex items-center gap-3">
                         <div class="p-2.5 bg-indigo-500/20 rounded-xl text-indigo-400 border border-indigo-500/30">
                             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
                         </div>
-                        Daftar Peserta &amp; Live Score
+                        Live Klasemen &amp; Kecepatan
                     </h3>
-                    <span class="text-xs text-gray-400 font-medium">Update otomatis tiap 2 detik</span>
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            Live Race (1.5s)
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Live Overtake Activity Banner -->
+                <div x-show="liveBanner" x-transition style="display: none;"
+                     class="mb-5 px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-cyan-500/15 to-fuchsia-500/20 border border-emerald-400/30 text-emerald-200 text-xs sm:text-sm font-bold flex items-center gap-2.5">
+                    <span class="text-base">🚀</span>
+                    <span x-text="liveBanner"></span>
                 </div>
 
                 <!-- Empty State -->
@@ -274,35 +286,66 @@
                 <!-- Mobile Card List (No horizontal scroll / cutoff!) -->
                 <div x-show="participants.length > 0" class="sm:hidden space-y-3">
                     <template x-for="(p, index) in participants" :key="'m-' + p.id">
-                        <div class="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0 flex-1">
-                                <div class="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center font-black text-base shadow-inner"
-                                     :class="index == 0 ? 'bg-gradient-to-br from-yellow-300 to-yellow-600 text-yellow-950' :
-                                            (index == 1 ? 'bg-gradient-to-br from-gray-200 to-gray-500 text-gray-900' :
-                                            (index == 2 ? 'bg-gradient-to-br from-amber-500 to-amber-800 text-amber-50' : 'bg-white/10 text-white'))">
-                                    <span x-text="index + 1"></span>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="text-white font-bold text-base truncate" x-text="p.user ? p.user.name : (p.guest_name + ' (Guest)')"></span>
-                                        <span x-show="p.user && p.user.room_streak >= 4" class="text-sm flex-shrink-0">👑</span>
-                                        <span x-show="p.user && p.user.room_streak == 3" class="text-xs flex-shrink-0">⭐⭐⭐</span>
-                                        <span x-show="p.user && p.user.room_streak == 2" class="text-xs flex-shrink-0">⭐⭐</span>
-                                        <span x-show="p.user && p.user.room_streak == 1" class="text-xs flex-shrink-0">⭐</span>
+                        <div class="border rounded-2xl p-4 transition-all duration-300"
+                             :class="(rankChanges[p.id] || 0) > 0
+                                 ? 'bg-emerald-500/15 border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.25)]'
+                                 : 'bg-white/5 border-white/10'">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                    <div class="relative flex-shrink-0">
+                                        <div class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-base shadow-inner"
+                                             :class="index == 0 ? 'bg-gradient-to-br from-yellow-300 to-yellow-600 text-yellow-950' :
+                                                    (index == 1 ? 'bg-gradient-to-br from-gray-200 to-gray-500 text-gray-900' :
+                                                    (index == 2 ? 'bg-gradient-to-br from-amber-500 to-amber-800 text-amber-50' : 'bg-white/10 text-white'))">
+                                            <span x-text="index + 1"></span>
+                                        </div>
+                                        <span x-show="(rankChanges[p.id] || 0) > 0"
+                                              class="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black shadow"
+                                              x-text="'▲' + rankChanges[p.id]"></span>
+                                        <span x-show="(rankChanges[p.id] || 0) < 0"
+                                              class="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shadow"
+                                              x-text="'▼' + Math.abs(rankChanges[p.id])"></span>
                                     </div>
-                                    <div class="mt-1">
-                                        <span x-show="p.status === 'joined'" class="inline-flex items-center text-[11px] bg-amber-500/15 text-amber-300 border border-amber-500/25 px-2.5 py-0.5 rounded-lg font-bold uppercase tracking-wider">Menunggu</span>
-                                        <span x-show="p.status === 'playing'" class="inline-flex items-center gap-1.5 text-[11px] bg-blue-500/15 text-blue-300 border border-blue-500/25 px-2.5 py-0.5 rounded-lg font-bold uppercase tracking-wider">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span>
-                                            Mengerjakan
-                                        </span>
-                                        <span x-show="p.status === 'finished'" class="inline-flex items-center text-[11px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 px-2.5 py-0.5 rounded-lg font-bold uppercase tracking-wider">Selesai</span>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="text-white font-bold text-base truncate" x-text="p.user ? p.user.name : (p.guest_name + ' (Guest)')"></span>
+                                            <span x-show="p.user && p.user.room_streak >= 4" class="text-sm flex-shrink-0">👑</span>
+                                            <span x-show="p.user && p.user.room_streak == 3" class="text-xs flex-shrink-0">⭐⭐⭐</span>
+                                            <span x-show="p.user && p.user.room_streak == 2" class="text-xs flex-shrink-0">⭐⭐</span>
+                                            <span x-show="p.user && p.user.room_streak == 1" class="text-xs flex-shrink-0">⭐</span>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                            <span x-show="p.status === 'joined'" class="inline-flex items-center text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/25 px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">Menunggu</span>
+                                            <span x-show="p.status === 'playing'" class="inline-flex items-center gap-1 text-[10px] bg-blue-500/15 text-blue-300 border border-blue-500/25 px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span>
+                                                Mengerjakan
+                                            </span>
+                                            <span x-show="p.status === 'finished'" class="inline-flex items-center text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">Selesai</span>
+                                            <span class="text-[11px] font-semibold text-cyan-300" x-text="p.avg_sec_per_question ? ('⚡ ' + p.avg_sec_per_question + ' dtk/soal') : '⚡ -'"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-right flex-shrink-0 pl-2">
+                                    <span class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Skor</span>
+                                    <div class="flex items-center justify-end gap-1">
+                                        <span x-show="(scoreDeltas[p.id] || 0) > 0"
+                                              class="text-[11px] font-black text-emerald-300 bg-emerald-500/20 px-1.5 py-0.5 rounded-md animate-bounce"
+                                              x-text="'+' + scoreDeltas[p.id]"></span>
+                                        <span class="font-black text-2xl text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-cyan-400" x-text="p.score"></span>
                                     </div>
                                 </div>
                             </div>
-                            <div class="text-right flex-shrink-0 pl-2">
-                                <span class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Skor</span>
-                                <span class="font-black text-2xl text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-cyan-400" x-text="p.score"></span>
+
+                            <!-- Live Question Progress Bar -->
+                            <div class="mt-3 pt-2.5 border-t border-white/5">
+                                <div class="flex items-center justify-between text-[11px] text-gray-400 font-semibold mb-1.5">
+                                    <span>Progres Soal</span>
+                                    <span class="text-white" x-text="`${p.answered_count ?? 0} / ${p.total_questions ?? {{ (int) $room->total_questions }}} (${p.progress_percent ?? 0}%)`"></span>
+                                </div>
+                                <div class="w-full h-2 bg-black/40 rounded-full overflow-hidden">
+                                    <div class="h-full rounded-full bg-gradient-to-r from-fuchsia-500 via-violet-400 to-cyan-400 transition-all duration-500"
+                                         :style="`width: ${p.progress_percent ?? 0}%`"></div>
+                                </div>
                             </div>
                         </div>
                     </template>
@@ -312,27 +355,38 @@
                 <div x-show="participants.length > 0" class="hidden sm:block overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="text-gray-400 text-sm border-b border-white/10 uppercase tracking-wider">
-                                <th class="py-4 px-6 font-bold w-24">Posisi</th>
-                                <th class="py-4 px-6 font-bold">Peserta</th>
-                                <th class="py-4 px-6 font-bold text-center">Status</th>
-                                <th class="py-4 px-6 font-bold text-right">Skor Total</th>
+                            <tr class="text-gray-400 text-xs border-b border-white/10 uppercase tracking-wider">
+                                <th class="py-4 px-5 font-bold w-28">Posisi</th>
+                                <th class="py-4 px-5 font-bold">Peserta</th>
+                                <th class="py-4 px-5 font-bold">Progres Soal</th>
+                                <th class="py-4 px-5 font-bold text-center">Kecepatan</th>
+                                <th class="py-4 px-5 font-bold text-center">Status</th>
+                                <th class="py-4 px-5 font-bold text-right">Skor</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-white/5">
                             <template x-for="(p, index) in participants" :key="'d-' + p.id">
-                                <tr class="hover:bg-white/5 transition-colors group">
-                                    <td class="py-4 px-6">
-                                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-lg transition-transform group-hover:scale-110 shadow-inner"
-                                             :class="index == 0 ? 'bg-gradient-to-br from-yellow-300 to-yellow-600 text-yellow-900 shadow-[0_0_15px_rgba(234,179,8,0.5)]' :
-                                                    (index == 1 ? 'bg-gradient-to-br from-gray-300 to-gray-500 text-gray-900 shadow-[0_0_15px_rgba(156,163,175,0.5)]' :
-                                                    (index == 2 ? 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100 shadow-[0_0_15px_rgba(180,83,9,0.5)]' : 'bg-white/10 text-white'))">
-                                            <span x-text="index + 1"></span>
+                                <tr class="transition-all duration-300 group"
+                                    :class="(rankChanges[p.id] || 0) > 0 ? 'bg-emerald-500/10' : 'hover:bg-white/5'">
+                                    <td class="py-4 px-5">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-lg transition-transform group-hover:scale-110 shadow-inner"
+                                                 :class="index == 0 ? 'bg-gradient-to-br from-yellow-300 to-yellow-600 text-yellow-900 shadow-[0_0_15px_rgba(234,179,8,0.5)]' :
+                                                        (index == 1 ? 'bg-gradient-to-br from-gray-300 to-gray-500 text-gray-900 shadow-[0_0_15px_rgba(156,163,175,0.5)]' :
+                                                        (index == 2 ? 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100 shadow-[0_0_15px_rgba(180,83,9,0.5)]' : 'bg-white/10 text-white'))">
+                                                <span x-text="index + 1"></span>
+                                            </div>
+                                            <span x-show="(rankChanges[p.id] || 0) > 0"
+                                                  class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black"
+                                                  x-text="'▲ +' + rankChanges[p.id]"></span>
+                                            <span x-show="(rankChanges[p.id] || 0) < 0"
+                                                  class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-xs font-black"
+                                                  x-text="'▼ -' + Math.abs(rankChanges[p.id])"></span>
                                         </div>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap">
+                                    <td class="px-5 py-4 whitespace-nowrap">
                                         <div class="flex items-center">
-                                            <span class="text-white font-bold text-lg" x-text="p.user ? p.user.name : (p.guest_name + ' (Guest)')"></span>
+                                            <span class="text-white font-bold text-base lg:text-lg" x-text="p.user ? p.user.name : (p.guest_name + ' (Guest)')"></span>
                                             <template x-if="p.user && p.user.room_streak >= 4">
                                                 <span class="inline-flex items-center justify-center text-yellow-400 text-xl ml-2 drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]" title="Mahkota">👑</span>
                                             </template>
@@ -347,15 +401,36 @@
                                             </template>
                                         </div>
                                     </td>
-                                    <td class="py-4 px-6 text-center">
-                                        <span x-show="p.status === 'joined'" class="inline-flex items-center text-xs bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-4 py-2 rounded-xl font-bold uppercase tracking-wider">Menunggu</span>
-                                        <span x-show="p.status === 'playing'" class="inline-flex items-center text-xs bg-blue-500/10 text-blue-400 border border-blue-500/20 px-4 py-2 rounded-xl font-bold uppercase tracking-wider gap-2">
+                                    <td class="py-4 px-5 min-w-[170px]">
+                                        <div class="flex items-center justify-between text-xs text-gray-300 font-semibold mb-1">
+                                            <span x-text="`${p.answered_count ?? 0}/${p.total_questions ?? {{ (int) $room->total_questions }}} soal`"></span>
+                                            <span class="text-cyan-300" x-text="(p.progress_percent ?? 0) + '%'"></span>
+                                        </div>
+                                        <div class="w-full h-2 bg-black/40 rounded-full overflow-hidden">
+                                            <div class="h-full rounded-full bg-gradient-to-r from-fuchsia-500 via-violet-400 to-cyan-400 transition-all duration-500"
+                                                 :style="`width: ${p.progress_percent ?? 0}%`"></div>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-5 text-center whitespace-nowrap">
+                                        <span class="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/25 text-cyan-300"
+                                              x-text="p.avg_sec_per_question ? ('⚡ ' + p.avg_sec_per_question + ' dtk/soal') : '-'"></span>
+                                    </td>
+                                    <td class="py-4 px-5 text-center">
+                                        <span x-show="p.status === 'joined'" class="inline-flex items-center text-xs bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-3 py-1.5 rounded-xl font-bold uppercase tracking-wider">Menunggu</span>
+                                        <span x-show="p.status === 'playing'" class="inline-flex items-center text-xs bg-blue-500/10 text-blue-400 border border-blue-500/20 px-3 py-1.5 rounded-xl font-bold uppercase tracking-wider gap-2">
                                             <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span>
                                             Mengerjakan
                                         </span>
-                                        <span x-show="p.status === 'finished'" class="inline-flex items-center text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-xl font-bold uppercase tracking-wider">Selesai</span>
+                                        <span x-show="p.status === 'finished'" class="inline-flex items-center text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1.5 rounded-xl font-bold uppercase tracking-wider">Selesai</span>
                                     </td>
-                                    <td class="py-4 px-6 text-right font-black text-3xl text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-cyan-400 drop-shadow-sm" x-text="p.score"></td>
+                                    <td class="py-4 px-5 text-right whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-2 justify-end">
+                                            <span x-show="(scoreDeltas[p.id] || 0) > 0"
+                                                  class="text-xs font-black text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-2 py-0.5 rounded-lg animate-bounce"
+                                                  x-text="'+' + scoreDeltas[p.id]"></span>
+                                            <span class="font-black text-3xl text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-400 to-cyan-400 drop-shadow-sm" x-text="p.score"></span>
+                                        </div>
+                                    </td>
                                 </tr>
                             </template>
                         </tbody>
@@ -369,10 +444,17 @@
     <script>
         function monitorRoom() {
             const initialTiming = @json($timing);
+            const initialParticipants = @json($initialParticipants);
             return {
                 status: '{{ $room->status }}',
                 code: '{{ $room->code }}',
-                participants: @json($room->participants),
+                participants: initialParticipants,
+                previousRanks: Object.fromEntries(initialParticipants.map((p, idx) => [p.id, idx + 1])),
+                previousScores: Object.fromEntries(initialParticipants.map(p => [p.id, p.score])),
+                rankChanges: {},
+                scoreDeltas: {},
+                liveBanner: '',
+                bannerTimer: null,
                 isSettingsModalOpen: false,
                 copied: false,
                 totalSeconds: initialTiming.total_seconds,
@@ -395,7 +477,7 @@
 
                 init() {
                     this.fetchData();
-                    setInterval(() => this.fetchData(), 2000);
+                    setInterval(() => this.fetchData(), 1500);
                     setInterval(() => this.tickTimer(), 250);
                 },
 
@@ -418,7 +500,58 @@
                         .then(data => {
                             this.status = data.status;
                             if (data.code) this.code = data.code;
-                            this.participants = data.participants || [];
+
+                            const nextList = data.participants || [];
+                            const nextRanks = {};
+                            const nextScores = {};
+                            const newRankChanges = {};
+                            const newScoreDeltas = {};
+
+                            nextList.forEach((p, idx) => {
+                                const newRank = idx + 1;
+                                const prevRank = this.previousRanks[p.id];
+                                const prevScore = this.previousScores[p.id];
+                                nextRanks[p.id] = newRank;
+                                nextScores[p.id] = p.score;
+
+                                if (prevRank !== undefined && prevRank !== newRank) {
+                                    const delta = prevRank - newRank;
+                                    newRankChanges[p.id] = delta;
+                                    if (delta > 0) {
+                                        const name = p.user ? p.user.name : (p.guest_name || 'Peserta');
+                                        this.liveBanner = `${name} menyalip ke Peringkat #${newRank}!`;
+                                        clearTimeout(this.bannerTimer);
+                                        this.bannerTimer = setTimeout(() => { this.liveBanner = ''; }, 4500);
+                                    }
+                                }
+
+                                if (prevScore !== undefined && p.score > prevScore) {
+                                    newScoreDeltas[p.id] = p.score - prevScore;
+                                }
+                            });
+
+                            if (Object.keys(newRankChanges).length > 0) {
+                                this.rankChanges = { ...this.rankChanges, ...newRankChanges };
+                                setTimeout(() => {
+                                    const updated = { ...this.rankChanges };
+                                    Object.keys(newRankChanges).forEach(id => delete updated[id]);
+                                    this.rankChanges = updated;
+                                }, 4000);
+                            }
+
+                            if (Object.keys(newScoreDeltas).length > 0) {
+                                this.scoreDeltas = { ...this.scoreDeltas, ...newScoreDeltas };
+                                setTimeout(() => {
+                                    const updated = { ...this.scoreDeltas };
+                                    Object.keys(newScoreDeltas).forEach(id => delete updated[id]);
+                                    this.scoreDeltas = updated;
+                                }, 3000);
+                            }
+
+                            this.previousRanks = nextRanks;
+                            this.previousScores = nextScores;
+                            this.participants = nextList;
+
                             if (data.timing) {
                                 this.totalSeconds = data.timing.total_seconds;
                                 this.endsAtMs = data.timing.ends_at_ms;

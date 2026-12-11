@@ -49,7 +49,7 @@
                         <div class="space-y-3" x-show="question.question_type !== 'essay'">
                             <template x-for="(option, optIdx) in question.shuffled_options" :key="option.key">
                                 <label class="flex items-center p-4 border rounded-2xl cursor-pointer transition-all active:scale-[0.99]" :class="answers[question.id] === option.key ? 'border-fuchsia-400 bg-fuchsia-500/20 text-white shadow-[0_0_20px_rgba(217,70,239,0.28)]' : 'border-white/10 bg-white/5 hover:bg-white/10 text-gray-200'">
-                                    <input type="radio" :name="`answers[${question.id}]`" :value="option.key" x-model="answers[question.id]" class="sr-only">
+                                    <input type="radio" :name="`answers[${question.id}]`" :value="option.key" x-model="answers[question.id]" @change="scheduleSync(150)" class="sr-only">
                                     <span class="w-8 h-8 rounded-xl flex-shrink-0 flex items-center justify-center font-black text-xs border transition-colors"
                                           :class="answers[question.id] === option.key ? 'bg-fuchsia-500 border-fuchsia-300 text-white' : 'bg-black/30 border-white/15 text-gray-300'"
                                           x-text="['A', 'B', 'C', 'D'][optIdx] || option.key"></span>
@@ -64,7 +64,7 @@
                                 <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                 <span>Ketik jawaban Anda dalam <strong>1 kata</strong></span>
                             </div>
-                            <input type="text" :name="`answers[${question.id}]`" x-model="answers[question.id]" class="w-full bg-black/40 border-2 border-white/15 rounded-2xl px-5 py-4 text-white text-base sm:text-lg font-bold focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all placeholder-gray-500" placeholder="Ketik jawaban di sini..." autocomplete="off">
+                            <input type="text" :name="`answers[${question.id}]`" x-model="answers[question.id]" @input="scheduleSync(450)" class="w-full bg-black/40 border-2 border-white/15 rounded-2xl px-5 py-4 text-white text-base sm:text-lg font-bold focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all placeholder-gray-500" placeholder="Ketik jawaban di sini..." autocomplete="off">
                         </div>
                         
                         <div class="mt-8 flex justify-end">
@@ -111,6 +111,7 @@
                 timerInterval: null,
                 roomTimerInterval: null,
                 roomPollInterval: null,
+                syncTimeout: null,
                 roomEndsAtMs: initialTiming.ends_at_ms,
                 serverOffsetMs: initialTiming.server_now_ms - Date.now(),
                 roomRemainingSeconds: initialTiming.remaining_seconds,
@@ -245,6 +246,15 @@
                     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
                 },
                 
+                scheduleSync(delay = 250) {
+                    clearTimeout(this.syncTimeout);
+                    this.syncTimeout = setTimeout(() => {
+                        if (!this.hasSubmitted) {
+                            this.syncProgress();
+                        }
+                    }, delay);
+                },
+
                 syncProgress() {
                     fetch('{{ route('rooms.sync', $room->id) }}', {
                         method: 'POST',
@@ -292,6 +302,7 @@
                     clearInterval(this.timerInterval);
                     clearInterval(this.roomTimerInterval);
                     clearInterval(this.roomPollInterval);
+                    clearTimeout(this.syncTimeout);
                     this.isSubmitting = true;
                     
                     let bgm = document.getElementById('bgMusic');

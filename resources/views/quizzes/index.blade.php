@@ -1,16 +1,16 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex justify-between items-center">
+        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
             <h2 class="font-bold text-2xl text-white leading-tight">
                 {{ __('Kelola Kuis') }}
             </h2>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <a href="{{ route('quizzes.export') }}" class="inline-flex items-center px-4 py-2 bg-gray-800 border border-gray-700 rounded-xl font-bold text-xs text-gray-300 uppercase tracking-widest hover:bg-gray-700 hover:text-white shadow-lg shadow-black/20 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 focus:ring-offset-gray-900 transition-all">
                     <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     Ekspor JSON
                 </a>
 
-                <button onclick="document.getElementById('import-modal').classList.remove('hidden')" class="inline-flex items-center px-4 py-2 bg-gray-800 border border-gray-700 rounded-xl font-bold text-xs text-gray-300 uppercase tracking-widest hover:bg-gray-700 hover:text-white shadow-lg shadow-black/20 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 focus:ring-offset-gray-900 transition-all">
+                <button type="button" onclick="document.getElementById('import-modal').classList.remove('hidden')" class="inline-flex items-center px-4 py-2 bg-gray-800 border border-gray-700 rounded-xl font-bold text-xs text-gray-300 uppercase tracking-widest hover:bg-gray-700 hover:text-white shadow-lg shadow-black/20 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 focus:ring-offset-gray-900 transition-all">
                     <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                     Impor JSON
                 </button>
@@ -21,43 +21,46 @@
                 </a>
             </div>
         </div>
-
-        <!-- Import Modal -->
-        <div id="import-modal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-sm flex items-center justify-center">
-            <div class="bg-gray-900 border border-white/10 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-bold text-white">Impor Kuis Baru (JSON)</h3>
-                    <button onclick="document.getElementById('import-modal').classList.add('hidden')" class="text-gray-400 hover:text-white">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                </div>
-                <p class="text-gray-400 text-sm mb-6">Unggah file JSON hasil ekspor kuis sebelumnya. Kuis beserta seluruh pertanyaannya akan ditambahkan ke akun Anda sebagai kuis baru.</p>
-                <form action="{{ route('quizzes.import') }}" method="POST" enctype="multipart/form-data">
-                    @csrf
-                    <div class="mb-6">
-                        <input type="file" name="quiz_file" accept=".json" required
-                                class="block w-full text-sm text-gray-400
-                                file:mr-4 file:py-2 file:px-4
-                                file:rounded-xl file:border-0
-                                file:text-sm file:font-bold
-                                file:bg-gray-800 file:text-white
-                                hover:file:bg-gray-700 transition-all cursor-pointer bg-gray-900 border border-gray-700 rounded-xl p-1">
-                    </div>
-                    <div class="flex justify-end gap-3">
-                        <button type="button" onclick="document.getElementById('import-modal').classList.add('hidden')" class="px-4 py-2 bg-gray-800 text-gray-300 font-bold rounded-xl hover:bg-gray-700 transition-colors text-sm">
-                            Batal
-                        </button>
-                        <button type="submit" class="px-4 py-2 bg-gradient-to-r from-fuchsia-600 to-blue-600 text-white font-bold rounded-xl hover:from-fuchsia-500 hover:to-blue-500 shadow-lg shadow-fuchsia-500/30 transition-all text-sm">
-                            Mulai Impor
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+    <!-- Import Modal (placed outside header stacking context so it always sits above navbar) -->
+    <div id="import-modal"
+         onclick="if (event.target === this) this.classList.add('hidden')"
+         style="z-index: 999;"
+         class="fixed inset-0 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-white/15 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-white">Impor Kuis Baru (JSON)</h3>
+                <button type="button" onclick="document.getElementById('import-modal').classList.add('hidden')" class="text-gray-400 hover:text-white">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <p class="text-gray-400 text-sm mb-6">Unggah file JSON hasil ekspor kuis sebelumnya. Kuis beserta seluruh pertanyaannya akan ditambahkan ke akun Anda sebagai kuis baru.</p>
+            <form action="{{ route('quizzes.import') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="mb-6">
+                    <input type="file" name="quiz_file" accept=".json" required
+                            class="block w-full text-sm text-gray-400
+                            file:mr-4 file:py-2 file:px-4
+                            file:rounded-xl file:border-0
+                            file:text-sm file:font-bold
+                            file:bg-gray-800 file:text-white
+                            hover:file:bg-gray-700 transition-all cursor-pointer bg-gray-900 border border-gray-700 rounded-xl p-1">
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="document.getElementById('import-modal').classList.add('hidden')" class="px-4 py-2 bg-gray-800 text-gray-300 font-bold rounded-xl hover:bg-gray-700 transition-colors text-sm">
+                        Batal
+                    </button>
+                    <button type="submit" class="px-4 py-2 bg-gradient-to-r from-fuchsia-600 to-blue-600 text-white font-bold rounded-xl hover:from-fuchsia-500 hover:to-blue-500 shadow-lg shadow-fuchsia-500/30 transition-all text-sm">
+                        Mulai Impor
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="py-8 sm:py-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             
             @if(session('success'))
                 <div class="mb-6 bg-green-500/10 border border-green-500/50 text-green-400 px-4 py-3 rounded-xl relative flex items-center gap-3" role="alert">

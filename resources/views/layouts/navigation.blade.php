@@ -1,8 +1,8 @@
-<nav x-data="{ open: false }" class="glass-panel border-b-0 sticky top-0 z-50">
+<nav x-data="{ open: false }" class="glass-panel border-b-0 sticky top-0 z-40">
     <!-- Primary Navigation Menu -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between h-20">
-            <div class="flex items-center">
+        <div class="flex justify-between h-16 sm:h-20">
+            <div class="flex items-center min-w-0">
                 <!-- Logo -->
                 <div class="shrink-0 flex items-center gap-3">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-3">
@@ -14,33 +14,33 @@
                 </div>
 
                 <!-- Navigation Links -->
-                <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
+                <div class="hidden md:flex md:items-center md:space-x-5 lg:space-x-7 md:ms-8">
                     @auth
-                        <a href="{{ route('dashboard') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('dashboard') || request()->routeIs('admin.dashboard') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                        <a href="{{ route('dashboard') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('dashboard') || request()->routeIs('admin.dashboard') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                             {{ __('Dasbor') }}
                         </a>
                     
                         @if(auth()->user()->role === 'admin')
-                            <a href="{{ route('admin.leaderboard') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.leaderboard') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('admin.leaderboard') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.leaderboard') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Papan Peringkat') }}
                             </a>
-                            <a href="{{ route('quizzes.index') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('quizzes.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('quizzes.index') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('quizzes.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Kelola Kuis') }}
                             </a>
-                            <a href="{{ route('admin.users.index') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.users.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('admin.users.index') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.users.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Pemain') }}
                             </a>
-                            <a href="{{ route('admin.attempts.index') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.attempts.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('admin.attempts.index') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.attempts.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Histori Pengerjaan') }}
                             </a>
-                            <a href="{{ route('admin.backup.index') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.backup.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('admin.backup.index') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('admin.backup.*') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Backup') }}
                             </a>
                         @else
-                            <a href="{{ route('leaderboard') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('leaderboard') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('leaderboard') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('leaderboard') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Papan Peringkat') }}
                             </a>
-                            <a href="{{ route('quiz.history') }}" class="inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('quiz.history') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
+                            <a href="{{ route('quiz.history') }}" class="whitespace-nowrap inline-flex items-center px-1 pt-1 border-b-2 {{ request()->routeIs('quiz.history') ? 'border-fuchsia-500 text-white' : 'border-transparent text-gray-300 hover:text-white hover:border-gray-300' }} text-sm font-medium leading-5 transition duration-150 ease-in-out">
                                 {{ __('Histori Kuis Saya') }}
                             </a>
                         @endif
@@ -49,7 +49,7 @@
             </div>
 
             <!-- Settings Dropdown -->
-            <div class="hidden sm:flex sm:items-center sm:ms-6">
+            <div class="hidden md:flex md:items-center md:ms-6">
                 @auth
                 <x-dropdown align="right" width="48">
                     <x-slot name="trigger">
@@ -104,7 +104,7 @@
             </div>
 
             <!-- Hamburger -->
-            <div class="-me-2 flex items-center sm:hidden">
+            <div class="-me-2 flex items-center md:hidden">
                 <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-white hover:bg-white/10 focus:outline-none focus:bg-white/10 focus:text-white transition duration-150 ease-in-out">
                     <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                         <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
@@ -116,7 +116,7 @@
     </div>
 
     <!-- Responsive Navigation Menu -->
-    <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden bg-gray-900/95 backdrop-blur-md border-b border-gray-700">
+    <div :class="{'block': open, 'hidden': ! open}" class="hidden md:hidden bg-gray-900/95 backdrop-blur-md border-b border-gray-700">
         <div class="pt-2 pb-3 space-y-1">
             @auth
                 <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard') || request()->routeIs('admin.dashboard')" class="text-gray-300 hover:bg-gray-800 hover:text-white focus:bg-gray-800 focus:text-white border-transparent">

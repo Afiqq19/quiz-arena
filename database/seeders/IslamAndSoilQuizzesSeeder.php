@@ -10,16 +10,11 @@ use Illuminate\Database\Seeder;
 class IslamAndSoilQuizzesSeeder extends Seeder
 {
     /**
-     * Seed the Agama Islam and Ilmu Tanah quizzes (20 questions each).
+     * Quiz definitions shared by seeder and JSON export.
      */
-    public function run(): void
+    public static function definitions(): array
     {
-        $creator = User::where('role', 'admin')->first() ?? User::first();
-        if (!$creator) {
-            return;
-        }
-
-        $quizzes = [
+        return [
             [
                 'title' => 'Agama Islam',
                 'description' => 'Kuis komprehensif seputar Rukun Islam, Rukun Iman, Al-Qur\'an, Sirah Nabawiyah, dan Fiqih dasar (20 Soal).',
@@ -75,8 +70,19 @@ class IslamAndSoilQuizzesSeeder extends Seeder
                 ],
             ],
         ];
+    }
 
-        foreach ($quizzes as $quizData) {
+    /**
+     * Seed the Agama Islam and Ilmu Tanah quizzes (20 questions each).
+     */
+    public function run(): void
+    {
+        $creator = User::where('role', 'admin')->first() ?? User::first();
+        if (!$creator) {
+            return;
+        }
+
+        foreach (self::definitions() as $quizData) {
             $quiz = Quiz::firstOrCreate(
                 ['title' => $quizData['title']],
                 [

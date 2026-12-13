@@ -85,19 +85,22 @@
                             </div>
                         </div>
 
-                        <!-- Replay Fireworks & Sound Controls for Rank 1 -->
+                        <!-- Replay Fireworks for Rank 1 + Autoplay Fallback Prompt only if browser blocked audio -->
                         <div x-show="myRank === 1" class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                             <button type="button"
-                                    @click="soundEnabled = true; FireworksEngine.unlock(); launchFireworksShow(4500)"
+                                    @click="FireworksEngine.unlock(true); launchFireworksShow(4500)"
                                     class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs sm:text-sm font-bold transition-all active:scale-95">
                                 <span>🎆</span>
                                 <span>Nyalakan Kembang Api Lagi</span>
                             </button>
                             <button type="button"
-                                    @click="toggleSound()"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-all active:scale-95"
-                                    :class="soundEnabled ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/10 border-white/15 text-gray-300'">
-                                <span x-text="soundEnabled ? '🔊 Suara On' : '🔇 Suara Off'"></span>
+                                    x-show="audioBlocked"
+                                    x-transition
+                                    @click="FireworksEngine.unlock(true); audioBlocked = false; launchFireworksShow(3500)"
+                                    style="display: none;"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs sm:text-sm font-bold transition-all animate-pulse">
+                                <span>🔊</span>
+                                <span>Ketuk untuk Aktifkan Suara Browser</span>
                             </button>
                         </div>
                     </div>
@@ -244,7 +247,7 @@
 
         <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
         <script>
-            // Custom HTML5 Canvas Fireworks Engine + Web Audio Synthesizer
+            // Custom HTML5 Canvas Fireworks Engine + Auto-Playing Web Audio / WAV Fallback
             const FireworksEngine = (() => {
                 let canvas, ctx, animationId = null;
                 let rockets = [], particles = [];
@@ -253,7 +256,68 @@
                 let audioCtx = null;
                 let noiseBuffer = null;
                 let soundEnabled = true;
+                let fallbackWavUrl = null;
+                let onStateChange = null;
                 const palette = ['#facc15', '#f472b6', '#38bdf8', '#34d399', '#a78bfa', '#fb7185', '#ffffff'];
+
+                function buildFireworkWavUrl() {
+                    if (fallbackWavUrl) return fallbackWavUrl;
+                    try {
+                        const sampleRate = 22050;
+                        const durationSec = 0.75;
+                        const length = Math.floor(sampleRate * durationSec);
+                        const buffer = new ArrayBuffer(44 + length * 2);
+                        const view = new DataView(buffer);
+
+                        const writeStr = (offset, str) => {
+                            for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+                        };
+                        writeStr(0, 'RIFF');
+                        view.setUint32(4, 36 + length * 2, true);
+                        writeStr(8, 'WAVE');
+                        writeStr(12, 'fmt ');
+                        view.setUint32(16, 16, true);
+                        view.setUint16(20, 1, true);
+                        view.setUint16(22, 1, true);
+                        view.setUint32(24, sampleRate, true);
+                        view.setUint32(28, sampleRate * 2, true);
+                        view.setUint16(32, 2, true);
+                        view.setUint16(34, 16, true);
+                        writeStr(36, 'data');
+                        view.setUint32(40, length * 2, true);
+
+                        let lp = 0;
+                        for (let i = 0; i < length; i++) {
+                            const t = i / sampleRate;
+                            const env = Math.exp(-t * 5.2);
+                            const thump = Math.sin(2 * Math.PI * (120 * Math.exp(-t * 6) + 32) * t) * Math.exp(-t * 7.5);
+                            const noise = (Math.random() * 2 - 1);
+                            lp = lp * 0.82 + noise * 0.18;
+                            const crackle = (t > 0.06 && Math.random() > 0.985) ? (Math.random() * 2 - 1) * 0.65 * Math.exp(-(t - 0.06) * 3.5) : 0;
+                            const sample = Math.max(-1, Math.min(1, (thump * 0.5 + lp * env * 0.85 + crackle) * 0.75));
+                            view.setInt16(44 + i * 2, sample * 32767, true);
+                        }
+
+                        fallbackWavUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+                    } catch (e) {}
+                    return fallbackWavUrl;
+                }
+
+                function playHtmlAudioFallback() {
+                    const url = buildFireworkWavUrl();
+                    if (!url) return Promise.resolve(false);
+                    try {
+                        const audio = new Audio(url);
+                        audio.volume = 0.65;
+                        const p = audio.play();
+                        if (p && typeof p.then === 'function') {
+                            return p.then(() => true).catch(() => false);
+                        }
+                        return Promise.resolve(true);
+                    } catch (e) {
+                        return Promise.resolve(false);
+                    }
+                }
 
                 function getAudioContext() {
                     if (!soundEnabled) return null;
@@ -271,11 +335,57 @@
                     return audioCtx;
                 }
 
+                function notifyBlockedState(blocked) {
+                    if (typeof onStateChange === 'function') {
+                        onStateChange(blocked);
+                    }
+                }
+
                 function unlock() {
                     const ac = getAudioContext();
-                    if (ac && ac.state === 'suspended') {
-                        ac.resume().catch(() => {});
+                    if (!ac) return Promise.resolve(false);
+                    if (ac.state === 'running') {
+                        notifyBlockedState(false);
+                        return Promise.resolve(true);
                     }
+                    return ac.resume().then(() => {
+                        const running = ac.state === 'running';
+                        notifyBlockedState(!running);
+                        return running;
+                    }).catch(() => {
+                        notifyBlockedState(true);
+                        return false;
+                    });
+                }
+
+                function withRunningAudio(callback, fallbackToHtmlAudio = false) {
+                    const ac = getAudioContext();
+                    if (!ac) return;
+                    if (ac.state === 'running') {
+                        notifyBlockedState(false);
+                        callback(ac);
+                        return;
+                    }
+                    ac.resume().then(() => {
+                        if (ac.state === 'running') {
+                            notifyBlockedState(false);
+                            callback(ac);
+                        } else if (fallbackToHtmlAudio) {
+                            playHtmlAudioFallback().then((played) => {
+                                notifyBlockedState(!played);
+                            });
+                        } else {
+                            notifyBlockedState(true);
+                        }
+                    }).catch(() => {
+                        if (fallbackToHtmlAudio) {
+                            playHtmlAudioFallback().then((played) => {
+                                notifyBlockedState(!played);
+                            });
+                        } else {
+                            notifyBlockedState(true);
+                        }
+                    });
                 }
 
                 function setSoundEnabled(enabled) {
@@ -283,79 +393,82 @@
                     if (soundEnabled) unlock();
                 }
 
+                function setBlockedListener(cb) {
+                    onStateChange = cb;
+                }
+
                 function playLaunchSound() {
-                    const ac = getAudioContext();
-                    if (!ac || ac.state !== 'running' || !noiseBuffer) return;
-                    const now = ac.currentTime;
+                    withRunningAudio((ac) => {
+                        if (!noiseBuffer) return;
+                        const now = ac.currentTime;
 
-                    const src = ac.createBufferSource();
-                    src.buffer = noiseBuffer;
+                        const src = ac.createBufferSource();
+                        src.buffer = noiseBuffer;
 
-                    const filter = ac.createBiquadFilter();
-                    filter.type = 'bandpass';
-                    filter.frequency.setValueAtTime(420, now);
-                    filter.frequency.exponentialRampToValueAtTime(1400, now + 0.35);
-                    filter.Q.value = 3.5;
+                        const filter = ac.createBiquadFilter();
+                        filter.type = 'bandpass';
+                        filter.frequency.setValueAtTime(420, now);
+                        filter.frequency.exponentialRampToValueAtTime(1400, now + 0.35);
+                        filter.Q.value = 3.5;
 
-                    const gain = ac.createGain();
-                    gain.gain.setValueAtTime(0.001, now);
-                    gain.gain.linearRampToValueAtTime(0.055, now + 0.08);
-                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(0.06, now + 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
 
-                    src.connect(filter).connect(gain).connect(ac.destination);
-                    src.start(now);
-                    src.stop(now + 0.4);
+                        src.connect(filter).connect(gain).connect(ac.destination);
+                        src.start(now);
+                        src.stop(now + 0.4);
+                    }, false);
                 }
 
                 function playExplosionSound() {
-                    const ac = getAudioContext();
-                    if (!ac || ac.state !== 'running' || !noiseBuffer) return;
-                    const now = ac.currentTime;
+                    withRunningAudio((ac) => {
+                        if (!noiseBuffer) return;
+                        const now = ac.currentTime;
 
-                    // 1. Deep sub-bass thump
-                    const osc = ac.createOscillator();
-                    const oscGain = ac.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(140, now);
-                    osc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
-                    oscGain.gain.setValueAtTime(0.28, now);
-                    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-                    osc.connect(oscGain).connect(ac.destination);
-                    osc.start(now);
-                    osc.stop(now + 0.46);
+                        const osc = ac.createOscillator();
+                        const oscGain = ac.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(140, now);
+                        osc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+                        oscGain.gain.setValueAtTime(0.32, now);
+                        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                        osc.connect(oscGain).connect(ac.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.46);
 
-                    // 2. Burst roar
-                    const burst = ac.createBufferSource();
-                    burst.buffer = noiseBuffer;
-                    const lp = ac.createBiquadFilter();
-                    lp.type = 'lowpass';
-                    lp.frequency.setValueAtTime(2200, now);
-                    lp.frequency.exponentialRampToValueAtTime(220, now + 0.55);
+                        const burst = ac.createBufferSource();
+                        burst.buffer = noiseBuffer;
+                        const lp = ac.createBiquadFilter();
+                        lp.type = 'lowpass';
+                        lp.frequency.setValueAtTime(2200, now);
+                        lp.frequency.exponentialRampToValueAtTime(220, now + 0.55);
 
-                    const burstGain = ac.createGain();
-                    burstGain.gain.setValueAtTime(0.32, now);
-                    burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-                    burst.connect(lp).connect(burstGain).connect(ac.destination);
-                    burst.start(now);
-                    burst.stop(now + 0.62);
+                        const burstGain = ac.createGain();
+                        burstGain.gain.setValueAtTime(0.36, now);
+                        burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+                        burst.connect(lp).connect(burstGain).connect(ac.destination);
+                        burst.start(now);
+                        burst.stop(now + 0.62);
 
-                    // 3. Sparkle crackles
-                    for (let i = 0; i < 4; i++) {
-                        const offset = 0.06 + Math.random() * 0.28;
-                        const crack = ac.createBufferSource();
-                        crack.buffer = noiseBuffer;
-                        const hp = ac.createBiquadFilter();
-                        hp.type = 'bandpass';
-                        hp.frequency.setValueAtTime(2600 + Math.random() * 2400, now + offset);
-                        hp.Q.value = 2.0;
+                        for (let i = 0; i < 4; i++) {
+                            const offset = 0.06 + Math.random() * 0.28;
+                            const crack = ac.createBufferSource();
+                            crack.buffer = noiseBuffer;
+                            const hp = ac.createBiquadFilter();
+                            hp.type = 'bandpass';
+                            hp.frequency.setValueAtTime(2600 + Math.random() * 2400, now + offset);
+                            hp.Q.value = 2.0;
 
-                        const cGain = ac.createGain();
-                        cGain.gain.setValueAtTime(0.09, now + offset);
-                        cGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.055);
-                        crack.connect(hp).connect(cGain).connect(ac.destination);
-                        crack.start(now + offset);
-                        crack.stop(now + offset + 0.06);
-                    }
+                            const cGain = ac.createGain();
+                            cGain.gain.setValueAtTime(0.11, now + offset);
+                            cGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.055);
+                            crack.connect(hp).connect(cGain).connect(ac.destination);
+                            crack.start(now + offset);
+                            crack.stop(now + offset + 0.06);
+                        }
+                    }, true);
                 }
 
                 function resize() {
@@ -373,12 +486,13 @@
                     window.addEventListener('resize', resize);
 
                     const tryUnlock = () => {
-                        unlock();
-                        if (audioCtx && audioCtx.state === 'running') {
-                            window.removeEventListener('pointerdown', tryUnlock);
-                            window.removeEventListener('touchstart', tryUnlock);
-                            window.removeEventListener('keydown', tryUnlock);
-                        }
+                        unlock().then((ok) => {
+                            if (ok) {
+                                window.removeEventListener('pointerdown', tryUnlock);
+                                window.removeEventListener('touchstart', tryUnlock);
+                                window.removeEventListener('keydown', tryUnlock);
+                            }
+                        });
                     };
                     window.addEventListener('pointerdown', tryUnlock);
                     window.addEventListener('touchstart', tryUnlock);
@@ -512,7 +626,7 @@
                     }
                 }
 
-                return { launch, unlock, setSoundEnabled };
+                return { launch, unlock, setSoundEnabled, setBlockedListener };
             })();
 
             document.addEventListener('alpine:init', () => {
@@ -523,16 +637,20 @@
                     participants: @json($participantsData),
                     displayedScore: 0,
                     soundEnabled: true,
+                    audioBlocked: false,
                     pollInterval: null,
                     celebratedInitial: false,
                     celebratedFinal: false,
 
                     init() {
+                        FireworksEngine.setBlockedListener((blocked) => {
+                            this.audioBlocked = blocked;
+                        });
                         this.animateScore(this.myScore);
 
                         if (this.myRank === 1 && !this.celebratedInitial) {
                             this.celebratedInitial = true;
-                            setTimeout(() => this.launchFireworksShow(5000), 250);
+                            setTimeout(() => this.launchFireworksShow(5000), 150);
                         }
                         if (this.roomStatus === 'finished') {
                             this.celebratedFinal = true;
@@ -583,13 +701,8 @@
                     },
 
                     launchFireworksShow(durationMs = 4500) {
-                        FireworksEngine.setSoundEnabled(this.soundEnabled);
+                        FireworksEngine.setSoundEnabled(true);
                         FireworksEngine.launch(durationMs);
-                    },
-
-                    toggleSound() {
-                        this.soundEnabled = !this.soundEnabled;
-                        FireworksEngine.setSoundEnabled(this.soundEnabled);
                     },
 
                     async fetchStatus() {

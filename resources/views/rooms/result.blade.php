@@ -371,8 +371,18 @@
                     ctx = canvas.getContext('2d');
                     resize();
                     window.addEventListener('resize', resize);
-                    window.addEventListener('pointerdown', unlock, { once: true });
-                    window.addEventListener('keydown', unlock, { once: true });
+
+                    const tryUnlock = () => {
+                        unlock();
+                        if (audioCtx && audioCtx.state === 'running') {
+                            window.removeEventListener('pointerdown', tryUnlock);
+                            window.removeEventListener('touchstart', tryUnlock);
+                            window.removeEventListener('keydown', tryUnlock);
+                        }
+                    };
+                    window.addEventListener('pointerdown', tryUnlock);
+                    window.addEventListener('touchstart', tryUnlock);
+                    window.addEventListener('keydown', tryUnlock);
                 }
 
                 function spawnRocket() {

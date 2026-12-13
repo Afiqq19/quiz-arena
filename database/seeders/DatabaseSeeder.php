@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             FinalQuizzesSeeder::class,
             MixedQuizzesSeeder::class,
             TenQuizzesSeeder::class,
+            IslamAndSoilQuizzesSeeder::class,
         ]);
     }
 }

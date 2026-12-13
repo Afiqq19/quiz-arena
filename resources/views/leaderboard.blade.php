@@ -7,17 +7,33 @@
 
         $entries = $leaderboard->values()->map(function ($row, $idx) {
             $user = $row->user;
+            $rawAvatar = $user?->avatar;
+            $avatarUrl = $rawAvatar
+                ? (str_starts_with($rawAvatar, 'http://') || str_starts_with($rawAvatar, 'https://')
+                    ? $rawAvatar
+                    : asset('storage/' . ltrim($rawAvatar, '/')))
+                : null;
+
             return [
                 'rank' => $idx + 1,
                 'user_id' => $row->user_id,
                 'name' => $user?->name ?? 'Pemain',
-                'avatar' => $user?->avatar ?? null,
+                'initial' => strtoupper(mb_substr($user?->name ?? 'P', 0, 1)),
+                'avatar' => $avatarUrl,
                 'room_streak' => (int) ($user?->room_streak ?? 0),
                 'total_score' => (int) $row->total_score,
                 'quizzes_taken' => (int) $row->quizzes_taken,
                 'avg_score' => $row->quizzes_taken > 0 ? (int) round($row->total_score / $row->quizzes_taken) : 0,
             ];
         });
+
+        $podiumCount = min(3, $entries->count());
+        $podiumOrder = $podiumCount >= 3 ? [1, 0, 2] : $entries->take($podiumCount)->keys()->all();
+        $podiumGridClass = match ($podiumCount) {
+            1 => 'grid-cols-1 max-w-md mx-auto',
+            2 => 'grid-cols-1 md:grid-cols-2 max-w-3xl mx-auto',
+            default => 'grid-cols-1 md:grid-cols-3',
+        };
     @endphp
 
     <div class="min-h-screen pt-3 sm:pt-6 pb-20 relative overflow-hidden"
@@ -75,50 +91,61 @@
             </div>
 
             @if($entries->isNotEmpty())
-                <!-- Top 3 Podium Showcase -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-                    @php
-                        $podiumOrder = $entries->count() >= 3 ? [1, 0, 2] : $entries->keys()->all();
-                    @endphp
-
+                <!-- Top Podium Showcase (Balanced for 1, 2, or 3+ players) -->
+                <div class="grid {{ $podiumGridClass }} gap-4 sm:gap-5 items-end">
                     @foreach($podiumOrder as $pos)
                         @php $item = $entries->get($pos); @endphp
                         @if($item)
                             @php
                                 $isFirst = $item['rank'] === 1;
                                 $isSecond = $item['rank'] === 2;
+                                $orderClass = $podiumCount >= 3
+                                    ? ($isFirst ? 'md:order-2' : ($isSecond ? 'md:order-1' : 'md:order-3'))
+                                    : ($isFirst ? 'md:order-1' : 'md:order-2');
                             @endphp
-                            <div class="relative rounded-3xl border p-5 sm:p-6 backdrop-blur-xl transition-all hover:-translate-y-1 shadow-xl overflow-hidden {{ $isFirst ? 'md:order-2 bg-gradient-to-b from-amber-500/20 via-slate-900/90 to-slate-900/95 border-amber-400/40 shadow-[0_0_40px_rgba(251,191,36,0.18)] md:pb-9' : ($isSecond ? 'md:order-1 bg-gradient-to-b from-slate-300/15 via-slate-900/90 to-slate-900/95 border-slate-300/25' : 'md:order-3 bg-gradient-to-b from-amber-700/20 via-slate-900/90 to-slate-900/95 border-amber-600/30') }}">
-                                <div class="flex items-center justify-between mb-4">
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider {{ $isFirst ? 'bg-amber-400 text-amber-950' : ($isSecond ? 'bg-slate-200 text-slate-900' : 'bg-amber-700 text-amber-100') }}">
+                            <div class="relative rounded-3xl border p-6 backdrop-blur-2xl transition-all duration-300 hover:-translate-y-1.5 shadow-2xl overflow-hidden {{ $orderClass }} {{ $isFirst ? 'bg-gradient-to-b from-amber-500/20 via-slate-900/90 to-slate-950 border-amber-400/45 shadow-[0_0_50px_rgba(251,191,36,0.18)] md:pb-8' : ($isSecond ? 'bg-gradient-to-b from-slate-300/15 via-slate-900/90 to-slate-950 border-slate-300/25' : 'bg-gradient-to-b from-amber-700/20 via-slate-900/90 to-slate-950 border-amber-600/30') }}">
+                                <!-- Subtle top highlight line -->
+                                <div class="absolute inset-x-0 top-0 h-1 {{ $isFirst ? 'bg-gradient-to-r from-yellow-300 via-amber-400 to-orange-400' : ($isSecond ? 'bg-gradient-to-r from-slate-300 via-slate-100 to-slate-400' : 'bg-gradient-to-r from-amber-600 to-amber-800') }}"></div>
+
+                                <div class="flex items-center justify-between mb-5">
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider {{ $isFirst ? 'bg-gradient-to-r from-yellow-300 to-amber-400 text-amber-950 shadow-lg' : ($isSecond ? 'bg-slate-200 text-slate-900' : 'bg-amber-700 text-amber-100') }}">
                                         {{ $isFirst ? '👑 Juara #1' : '#' . $item['rank'] }}
                                     </span>
-                                    <span class="text-xs font-semibold text-gray-400">{{ $item['quizzes_taken'] }} kuis</span>
+                                    <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-300">
+                                        {{ $item['quizzes_taken'] }} kuis
+                                    </span>
                                 </div>
 
-                                <div class="flex items-center gap-3.5 mb-4">
-                                    @if($item['avatar'])
-                                        <img src="{{ asset('storage/' . $item['avatar']) }}" alt="{{ $item['name'] }}" class="w-12 h-12 rounded-2xl object-cover border border-white/20 flex-shrink-0">
-                                    @else
-                                        <div class="w-12 h-12 rounded-2xl flex-shrink-0 flex items-center justify-center font-black text-lg {{ $isFirst ? 'bg-gradient-to-br from-yellow-300 to-amber-500 text-amber-950' : ($isSecond ? 'bg-gradient-to-br from-slate-200 to-slate-500 text-slate-900' : 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100') }}">
-                                            {{ strtoupper(mb_substr($item['name'], 0, 1)) }}
+                                <div class="flex flex-col items-center text-center mb-5">
+                                    <div class="relative mb-3">
+                                        @if($item['avatar'])
+                                            <img src="{{ $item['avatar'] }}"
+                                                 alt="{{ $item['name'] }}"
+                                                 referrerpolicy="no-referrer"
+                                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                                 class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shadow-xl {{ $isFirst ? 'ring-4 ring-amber-400/60' : ($isSecond ? 'ring-2 ring-slate-300/50' : 'ring-2 ring-amber-600/50') }}">
+                                        @endif
+                                        <div style="{{ $item['avatar'] ? 'display: none;' : 'display: flex;' }}"
+                                             class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl items-center justify-center font-black text-2xl sm:text-3xl shadow-xl {{ $isFirst ? 'bg-gradient-to-br from-yellow-300 to-amber-500 text-amber-950 ring-4 ring-amber-400/50' : ($isSecond ? 'bg-gradient-to-br from-slate-200 to-slate-500 text-slate-900 ring-2 ring-slate-300/40' : 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100 ring-2 ring-amber-600/40') }}">
+                                            {{ $item['initial'] }}
                                         </div>
-                                    @endif
-
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex items-center gap-1.5">
-                                            <h3 class="font-black text-white text-base sm:text-lg truncate">{{ $item['name'] }}</h3>
-                                            @if($item['room_streak'] >= 4)
-                                                <span class="text-sm" title="Mahkota">👑</span>
-                                            @elseif($item['room_streak'] >= 1)
-                                                <span class="text-xs" title="Bintang">⭐</span>
-                                            @endif
-                                        </div>
-                                        <p class="text-xs text-gray-400 mt-0.5">Rata-rata {{ number_format($item['avg_score']) }} pts / kuis</p>
+                                        @if($isFirst)
+                                            <span class="absolute -top-2.5 -right-2.5 w-8 h-8 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center text-sm shadow-lg border-2 border-slate-900">🏆</span>
+                                        @endif
                                     </div>
+
+                                    <div class="flex items-center justify-center gap-1.5 max-w-full">
+                                        <h3 class="font-black text-white text-lg sm:text-xl truncate">{{ $item['name'] }}</h3>
+                                        @if($item['room_streak'] >= 4)
+                                            <span class="text-sm flex-shrink-0" title="Mahkota">👑</span>
+                                        @elseif($item['room_streak'] >= 1)
+                                            <span class="text-xs flex-shrink-0" title="Bintang">⭐</span>
+                                        @endif
+                                    </div>
+                                    <p class="text-xs text-gray-400 mt-1">Rata-rata {{ number_format($item['avg_score']) }} pts / kuis</p>
                                 </div>
 
-                                <div class="pt-3 border-t border-white/10 flex items-baseline justify-between">
+                                <div class="bg-black/35 border border-white/10 rounded-2xl px-4 py-3 flex items-center justify-between">
                                     <span class="text-[11px] uppercase tracking-widest text-gray-400 font-bold">Total Skor</span>
                                     <span class="text-2xl sm:text-3xl font-black text-transparent bg-clip-text {{ $isFirst ? 'bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-500' : 'bg-gradient-to-r from-fuchsia-300 to-cyan-300' }}">
                                         {{ number_format($item['total_score']) }}
@@ -166,6 +193,19 @@
                                                     (row.rank === 2 ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-900' :
                                                     (row.rank === 3 ? 'bg-gradient-to-br from-amber-600 to-amber-800 text-amber-100' : 'bg-white/10 text-gray-300'))"
                                              x-text="'#' + row.rank">
+                                        </div>
+
+                                        <!-- Row Avatar with no-referrer + graceful initial fallback -->
+                                        <div class="relative flex-shrink-0">
+                                            <img x-show="row.avatar"
+                                                 :src="row.avatar"
+                                                 :alt="row.name"
+                                                 referrerpolicy="no-referrer"
+                                                 x-on:error="$el.style.display='none'; $el.nextElementSibling.style.display='flex';"
+                                                 class="w-10 h-10 rounded-xl object-cover border border-white/15">
+                                            <div :style="row.avatar ? 'display: none;' : 'display: flex;'"
+                                                 class="w-10 h-10 rounded-xl items-center justify-center font-black text-sm bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white border border-white/15"
+                                                 x-text="row.initial"></div>
                                         </div>
 
                                         <div class="min-w-0 flex-1">

@@ -31,13 +31,13 @@
 
                 <!-- Access Code Pill -->
                 <div class="w-full md:w-auto flex items-center justify-between md:justify-end gap-3 bg-gray-900/80 border border-white/10 pl-4 pr-2 py-2 rounded-2xl shadow-inner">
-                    <span class="text-gray-400 font-bold text-xs tracking-widest uppercase">Kode Akses</span>
+                    <span class="text-gray-400 font-bold text-xs tracking-widest uppercase whitespace-nowrap">Kode Akses</span>
                     <button type="button"
                             @click="copyCode()"
-                            class="flex items-center gap-2 text-lg sm:text-xl font-mono font-black text-white bg-gradient-to-r from-fuchsia-600 to-blue-600 hover:from-fuchsia-500 hover:to-blue-500 px-4 py-1.5 rounded-xl shadow-lg transition-all active:scale-95">
+                            class="flex items-center gap-2 text-sm sm:text-xl font-mono font-black text-white whitespace-nowrap bg-gradient-to-r from-fuchsia-600 to-blue-600 hover:from-fuchsia-500 hover:to-blue-500 px-3.5 sm:px-4 py-1.5 rounded-xl shadow-lg transition-all active:scale-95">
                         <span x-text="code"></span>
-                        <span x-show="!copied" class="text-xs font-sans font-semibold bg-white/15 px-2 py-0.5 rounded-md">Salin</span>
-                        <span x-show="copied" style="display: none;" class="text-xs font-sans font-semibold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-md">Tersalin!</span>
+                        <span x-show="!copied" class="text-[11px] sm:text-xs font-sans font-semibold bg-white/15 px-2 py-0.5 rounded-md">Salin</span>
+                        <span x-show="copied" style="display: none;" class="text-[11px] sm:text-xs font-sans font-semibold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-md">Tersalin!</span>
                     </button>
                 </div>
             </div>
